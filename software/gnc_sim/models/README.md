@@ -1,0 +1,4 @@
+# Modelo Simulink global
+Simula o comportamento do rocket.
+A ideia é ser parametrizável, isto é, que os fatores específicos de cada simulação sejam definidos pelos scripts de cenários (e.g. vento, posição inicial, etc); bem como modular no sentido de se integrar com os restantes blocos ainda por adicionar (e.g. navegação deve definir as referências de posição, entre outras coisas. Isto é honestamente a parte mais difícil e nem sei bem descrevê-la).
+Dada a complexidade do modelo, tentar manter a estética/organização o melhor possível senão vai ficar unreadable muito depressa (se calhar já está uma beca, mas dei o meu melhor).

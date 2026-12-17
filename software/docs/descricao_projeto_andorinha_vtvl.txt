@@ -1,0 +1,216 @@
+================================================================================
+DESCRIÇÃO DO PROJETO — ANDORINHA VTVL
+Projeto Integrador de Curso (PIC) | Licenciatura em Engenharia Aeroespacial
+================================================================================
+
+1. ENQUADRAMENTO E VISÃO GERAL
+------------------------------
+O projeto Andorinha VTVL, desenvolvido no âmbito do Projeto Integrador de Curso
+(PIC) final da Licenciatura em Engenharia Aeroespacial, enquadra-se na categoria
+de veículos lançadores de satélites, com foco específico na problemática da
+reutilização de primeiros estágios (first-stage).
+
+A recuperação controlada do primeiro estágio de um lançador através de
+descolagem e aterragem vertical — VTVL (Vertical Take-Off, Vertical Landing) —
+constitui um dos principais vetores de redução de custos e aumento da
+sustentabilidade operacional no acesso ao espaço. Contudo, esta capacidade
+envolve desafios exigentes de dinâmica de voo, controlo de atitude em regime de
+baixa velocidade aerodinâmica, gestão energética e absorção de impacto no toque
+no solo.
+
+Neste contexto, o projeto propõe o desenvolvimento conceptual, mecânico,
+eletrónico e de controlo de um protótipo funcional à escala reduzida, baseado em
+propulsão elétrica, concebido como prova de conceito (proof of concept) para os
+sistemas críticos de guiamento, navegação, controlo (GNC) e aterragem vertical
+de um primeiro estágio reutilizável.
+
+
+2. OBJETIVOS DO PROJETO
+-----------------------
+Objetivo Geral:
+  Projetar, construir, integrar e validar experimentalmente um protótipo VTVL de
+  propulsão elétrica capaz de demonstrar descolagem vertical, estabilização
+  ativa de atitude, voo estacionário (hover) e descida/aterragem vertical
+  controlada, servindo como plataforma demonstradora de tecnologias aplicáveis a
+  primeiros estágios reutilizáveis de lançadores de satélites.
+
+Objetivos Específicos:
+  a) Definir a arquitetura estrutural, propulsiva e de aterragem de um veículo
+     esbelto de configuração tipo lançador, equilibrando leveza, rigidez e
+     margem de impulsão-peso adequada à fase de travagem e aterragem.
+  b) Desenvolver e maturar os subsistemas mecânicos de controlo de atitude —
+     nomeadamente o mecanismo de vetorização de impulsão (TVC) e o sistema de
+     controlo de rolamento (roll) — garantindo resposta rápida, precisão e
+     compensação do contra-torque propulsivo.
+  c) Modelar a dinâmica do veículo e implementar uma arquitetura de guiamento,
+     navegação e controlo (GNC) capaz de estabilizar os três eixos de atitude
+     (pitch, yaw e roll), controlar a altitude e mitigar a deriva horizontal na
+     aproximação ao solo.
+  d) Integrar uma arquitetura de aviónica, sensorização, alimentação e
+     telemetria segura, com separação física entre circuitos de potência e sinal
+     e mecanismos de segurança (failsafe) adequados a ensaios académicos.
+  e) Validar o protótipo de forma progressiva através de simulações, ensaios em
+     bancada estática (impulsão e TVC), ensaios com retenção de segurança e
+     ensaios de voo vertical controlado.
+
+
+3. JUSTIFICAÇÃO DA PROPULSÃO ELÉTRICA COMO PROVA DE CONCEITO
+------------------------------------------------------------
+A adoção de propulsão elétrica — através de uma unidade EDF (Electric Ducted
+Fan) — em substituição de propulsão química (sólida, híbrida ou líquida) resulta
+de uma decisão de engenharia orientada para a demonstração tecnológica em
+ambiente universitário:
+
+  - Controlabilidade contínua da impulsão (throttling): permite modulação
+    rápida, precisa e reversível do empuxo, requisito essencial para controlo de
+    altitude, voo estacionário e manobra de travagem final (flare) antes do
+    contacto com o solo.
+  - Segurança e repetibilidade de ensaios: elimina riscos associados a
+    propelentes energéticos, pirotecnia ou sistemas criogénicos/pressurizados,
+    possibilitando múltiplos ciclos de teste num curto espaço de tempo e a baixo
+    custo.
+  - Foco nos sistemas críticos de VTVL: permite concentrar o esforço de
+    engenharia nos desafios transferíveis para um lançador real, tais como a
+    dinâmica de pêndulo invertido, vetorização de impulsão, estimação de estado
+    em proximidade ao solo, controlo de aterragem e integridade estrutural no
+    impacto.
+
+
+4. ARQUITETURA CONCEPTUAL E DIMENSÕES APROXIMADAS
+-------------------------------------------------
+Nota importante: As dimensões, cotas e estimativas de massa apresentadas de
+seguida correspondem a aproximações preliminares extraídas do modelo conceptual
+atual. Estes valores servem apenas como referência de dimensionamento inicial e
+estão sujeitos a revisão e otimização ao longo das fases de projeto detalhado.
+
+Envolvente Geométrica e Massa (Valores Aproximados de Referência):
+  - Altura total do veículo (H):          ~1000 mm (1,0 m)
+  - Diâmetro característico do corpo (D): ~110 mm (razão de esbeltez H/D ≈ 9,1)
+  - Altura livre da saída do bocal:       ~200 mm acima do solo
+  - Altura do pivô do sistema TVC:        ~240 mm acima do solo
+  - Diâmetro da base de apoio (footprint): ~450 a 500 mm (~470 mm no modelo)
+  - Massa total estimada:                 ~1,2 kg (teto de referência: ~1,3 kg)
+  - Relação impulsão/peso em fim de voo:  TWR ≥ 1,40 (considerando perdas de
+                                          instalação e queda de tensão em carga)
+
+Conceito Estrutural e Trem de Aterragem:
+  - Fuselagem: concebida preliminarmente como uma estrutura aberta treliçada com
+    quatro longarinas verticais, anéis estruturais horizontais e contraventamento
+    diagonal na baía central. Esta arquitetura minimiza a massa estrutural,
+    facilita o acesso para manutenção/integração, permite a admissão de ar da
+    EDF e viabiliza a separação física entre cablagem de alta potência e cablagem
+    de sinal (mitigação de interferências eletromagnéticas — EMI).
+  - Gestão do Centro de Gravidade (CG): prevê-se um posicionamento ajustável em
+    altura do conjunto de baterias na zona superior do veículo, permitindo afinar
+    a posição vertical do CG (~430 mm no modelo atual) e o respetivo braço de
+    momento do TVC (L_TVC ≈ 190 mm) de modo a otimizar a autoridade de controlo
+    e a dinâmica angular.
+  - Trem de Aterragem: configuração tripé preliminar com três pernas espaçadas a
+    120° e inclinadas a cerca de 45°, incorporando amortecimento para absorção
+    da energia cinética de aterragem sem ressalto e pés articulados para
+    estabilidade no contacto com o solo. A disposição geométrica preserva um
+    setor livre para a montagem lateral de sensores virados para o solo.
+
+
+5. SISTEMAS DE CONTROLO DE ATITUDE — TVC E CONTROLO DE ROLL (SEMI-FINAIS)
+-------------------------------------------------------------------------
+Ao contrário da seleção de componentes eletrónicos e das dimensões exatas da
+fuselagem, a arquitetura mecânica de atuação para controlo de atitude em pitch,
+yaw e roll encontra-se definida a um nível semi-final, constituindo o núcleo
+eletromecânico do protótipo:
+
+5.1. Sistema de Vetorização de Impulsão (TVC — Pitch e Yaw)
+  - Arquitetura: mecanismo de suspensão cardan (gimbal) de dois eixos concêntricos
+    (anel externo responsável pelo movimento de Yaw e anel interno responsável
+    pelo movimento de Pitch), apoiados em rolamentos de baixa folga.
+  - Integração propulsiva: o grupo propulsor elétrico (EDF) é montado no anel
+    interno, permitindo orientar diretamente o vetor de impulsão em torno do
+    pivô localizado na base do veículo.
+  - Envelope de deflexão e acionamento: deflexão nominal de controlo de ±5°, com
+    curso mecânico útil até ±10°. O acionamento é assegurado por dois atuadores
+    independentes acoplados aos anéis através de tirantes com rótulas sem folga
+    e redução mecânica (na ordem de 4:1), assegurando binário suficiente para
+    vencer a inércia do conjunto e os momentos de precessão giroscópica do rotor
+    a elevada rotação, mantendo simultaneamente elevada resolução angular.
+
+5.2. Sistema de Controlo de Rolamento (Roll)
+  - Princípio de funcionamento: um propulsor elétrico monorrotor gera um
+    contra-torque aerodinâmico significativo que tende a induzir rotação contínua
+    no veículo em torno do eixo longitudinal. Em voo vertical de baixa velocidade,
+    superfícies aerodinâmicas externas convencionais perdem eficácia.
+  - Arquitetura: integração de duas aletas aerodinâmicas internas posicionadas
+    diretamente no jato de saída do bocal da EDF. As duas aletas são atuadas de
+    forma diferencial por um micro-atuador dedicado, montado sobre a própria
+    estrutura móvel da gimbal (acompanhando as deflexões de pitch e yaw).
+  - Benefício: garante autoridade de controlo ativa em roll em toda a envolvente
+    de funcionamento do propulsor, incluindo em voo estacionário (hover) e na
+    aproximação final para aterragem, com impacto mínimo na massa e inércia da
+    gimbal.
+
+
+6. ARQUITETURA FUNCIONAL DE HARDWARE E AVIÓNICA (REFERÊNCIA NÃO VINCULATIVA)
+----------------------------------------------------------------------------
+Nota importante: A lista de hardware atualmente estudada no âmbito do modelo
+conceptual NÃO é definitiva nem vinculativa, não constituindo um requisito de
+projeto. Os componentes abaixo referidos são apresentados exclusivamente como
+linha de base preliminar para validação de ordens de grandeza de massa,
+consumo energético, interfaces e compatibilidade funcional, podendo ser
+substituídos à medida que o projeto evolui.
+
+  - Propulsão e Controlo de Motor:
+    Unidade EDF elétrica de alta relação impulsão/peso (ex. de referência: classe
+    70 mm, 6S, 12 pás) comandada por um controlador eletrónico de velocidade (ESC)
+    com firmware de resposta rápida, travagem ativa (active freewheeling) e
+    telemetria de rotação/corrente (ex.: ESC 100–120 A compatível com AM32),
+    alimentada por bateria LiPo de elevada taxa de descarga (ex.: 6S 1500 mAh).
+
+  - Controlador de Voo e Estimação de Estado:
+    Controlador de voo compacto montado próximo do CG com isolamento de vibrações,
+    integrando unidades de medição inercial (IMU), barómetro e registo de dados
+    em cartão de memória (blackbox) para análise pós-voo (ex. de referência:
+    Matek H743-SLIM V3 ou equivalente com suporte a ArduPilot/firmware dedicado).
+
+  - Sensorização de Proximidade e Deriva:
+    Sensorização voltada para o solo combinando medição de distância por laser
+    (LiDAR) de elevada precisão — essencial para o controlo fino de altitude e
+    manobra de flare junto ao solo — com sensor de fluxo ótico (Optical Flow)
+    para estimação de velocidade horizontal sem dependência estrita de GNSS em
+    voos de baixa altitude (ex. de referência: módulo integrado MicoAir MTF-01P).
+
+  - Atuação e Gestão de Energia Isolada:
+    Servos digitais de elevada velocidade e binário para o gimbal TVC e um
+    micro-servo de engrenagens metálicas para as aletas de roll (ex. de
+    referência: EMAX ES09MD e ES9052MD). Prevê-se alimentação regulada dedicada
+    (ex.: UBEC 5 A a 6,0 V) estritamente isolada do barramento lógico do
+    controlador de voo, prevenindo quedas de tensão (brownouts) sob picos de
+    corrente dos atuadores.
+
+  - Telemetria, Estação de Solo e Segurança:
+    Ligação bidirecional de telemetria e comando de supervisão com estação de
+    solo (GCS), avaliando-se alternativas como ligação dedicada em 433 MHz
+    (ex.: SiK Telemetry Radio) ou ligação de 2,4 GHz com MAVLink nativo (ex.:
+    ELRS). Independentemente do rádio escolhido, a arquitetura prevê proteções
+    autónomas de segurança a bordo (corte automático em atitudes extremas e
+    failsafe em perda de ligação) e comando rápido de abortagem a partir do solo.
+
+
+7. METODOLOGIA DE DESENVOLVIMENTO E VERIFICAÇÃO
+-----------------------------------------------
+O desenvolvimento do protótipo seguirá uma abordagem iterativa de engenharia de
+sistemas, estruturada nas seguintes fases principais:
+
+  1) Definição de Requisitos e Conceito: consolidação da envolvente de missão,
+     requisitos de segurança e especificação preliminar de subsistemas.
+  2) Modelação e Simulação: desenvolvimento do modelo CAD detalhado, análise
+     estrutural preliminar, modelação dinâmica 6-DoF do veículo e desenho/afinação
+     dos controladores GNC em simulação.
+  3) Seleção Final de Hardware e Fabrico: fecho da lista de materiais (BOM),
+     fabrico das peças estruturais, da gimbal TVC, das aletas de roll e do trem
+     de aterragem, seguido de integração elétrica com mitigação EMI.
+  4) Ensaios em Solo e Bancada: caracterização estática da impulsão da EDF,
+     calibração de sensores, verificação da resposta dinâmica do TVC e do
+     controlo de roll em bancada de testes com graus de liberdade restritos.
+  5) Ensaios de Voo Progressivos: testes com sistema de retenção (tethered) para
+     afinação segura das malhas de atitude e altitude, evoluindo para ensaios de
+     voo vertical livre e demonstração de aterragem controlada.
+================================================================================

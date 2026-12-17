@@ -1,0 +1,122 @@
+================================================================================
+ROADMAP DO PROJETO — ANDORINHA VTVL
+Projeto Integrador de Curso (PIC) | Licenciatura em Engenharia Aeroespacial
+================================================================================
+
+Legenda:
+  [x] Concluido
+  [~] Em curso / Preliminar
+  [ ] Por fazer
+
+Normas de Estetica e Legibilidade (a preservar em todas as fases futuras):
+  - Privilegiar blocos nativos do Simulink / Aerospace Blockset (evitar blocos
+    com codigo opaco exceto quando muito basicos ou estritamente necessarios).
+  - Manter fluxo esquerda -> direita com tracos retos, alinhamento porta-a-porta,
+    areas visuais bem divididas e Goto/From para realimentacoes (sem cruzamentos).
+  - Evitar nomes complicados, nomear sinais relevantes e garantir ZERO
+    sobreposicoes entre blocos, texto ou tracos (validar visualmente apos edicoes).
+  - Editar andorinha_6dof.slx de forma incremental sem sobrescrever o layout;
+    manter a animacao 3D desligada nos testes automatizados e ativa nos cenarios.
+
+
+--------------------------------------------------------------------------------
+FASE 0 — DEFINICAO DO PROJETO E ALINHAMENTO DA EQUIPA (10 ELEMENTOS)
+--------------------------------------------------------------------------------
+  [x] Descricao geral do projeto e enquadramento PIC
+      -> docs/descricao_projeto_andorinha_vtvl.txt
+  [x] Modelo 3D conceptual e esquema eletrico de referencia (SiK 433 / Matek H743)
+      -> cad/andorinha_vtvl_modelo_3d_esquema_eletrico_sik_433_mhz.html
+  [x] Levantamento preliminar de hardware (nao vinculativo)
+      -> docs/hardware.docx
+  [x] Documento resumo da arquitetura GNC & comparacao de alternativas para a equipa
+      -> docs/resumo_arquitetura_gnc_equipa.md
+  [x] Contrato de interface (ICD) entre equipa GNC e equipa Hardware/CAD
+      -> docs/icd_gnc_cad_hw.md
+  [ ] Revisao conjunta do ICD com a equipa de Hardware/CAD e validacao de eixos
+
+
+--------------------------------------------------------------------------------
+FASE 1 — SIMULADOR 6-DOF BASELINE (SIMULINK 100% NATIVO) E VISUALIZACAO 3D
+--------------------------------------------------------------------------------
+  [x] Ficheiro unico de parametros centralizados (Veiculo, PID, Cenario) + MATLAB Project
+      -> gnc_sim/AndorinhaGNC.prj e gnc_sim/data/init_andorinha.m
+  [x] Modelo 6-DoF em Simulink com blocos nativos + Aerospace Blockset 6DOF (Quaternion):
+      - Referencia suave de descolagem e hover (3 m)
+      - Controlador PID em cascata (Altitude + Posicao XY + Atitude/Taxas)
+      - Mixer TVC (2 eixos, normalizacao 1/T) + Aletas internas de Roll (feedforward k_Q)
+      - Dinamica de atuadores (EDF 1a ordem + Servos 1a ordem + Rate Limiter)
+      - Perturbacao de rajada lateral de vento (3 m/s)
+      - Planta 6-DoF (TVC/Roll, Gravidade, Arrasto, Efeito Giroscopico, Contacto Solo)
+      -> gnc_sim/models/andorinha_6dof.slx
+  [x] Script de ensaio com KPIs automaticos e painel grafico 2x2
+      -> gnc_sim/scenarios/run_hover_test.m
+  [x] Suite de testes automatizados (conectividade + voo 6-DoF)
+      -> gnc_sim/tests/test_andorinha.m
+  [x] Visualizacao 3D nativa no Simulink (bloco built-in 6DoF Animation)
+      -> gnc_sim/models/andorinha_6dof.slx (Animacao_3D_6DoF)
+  [ ] Atualizar init_andorinha.m assim que o CAD final forneca massa/inercias/CG exatos
+
+
+--------------------------------------------------------------------------------
+FASE 2 — MODELOS DE SENSORES REALISTAS, SAMPLING E FILTROS (ESTIMACAO DE ESTADO)
+--------------------------------------------------------------------------------
+  [ ] Adicionar bloco de sensores simulados no Simulink (multi-taxa):
+      - IMU (400 Hz): ruido branco, bias e vibracao harmonica da EDF (12 pas)
+      - LiDAR MTF-01P (100 Hz): ruido +/-2 cm, compensacao de inclinacao e lever arm
+      - Optical Flow MTF-01P (100 Hz): compensacao de taxas do giroscopio e escala por h
+      - Barometro (50 Hz): ruido, drift e efeito de solo
+  [ ] Implementar pre-filtragem de vibracoes (Biquad LPF + Filtro Notch sintonizado)
+  [ ] Implementar estimadores baseline (portaveis para C/Lua):
+      - Filtro de Mahony em quaterniao (atitude + bias giroscopio)
+      - Filtro de Kalman Linear 3-estados (altitude, velocidade vertical, bias az)
+      - Filtro de Kalman Linear Horizontal (posicao e velocidade via Optical Flow)
+  [ ] Adicionar seletor no Simulink: Estado Ideal (Ground Truth) vs. Estado Estimado
+  [ ] Validar degradacao minima de desempenho com ruido/vibracao ativos
+
+
+--------------------------------------------------------------------------------
+FASE 3 — CONTROLO AVANCADO (LQI), GUIDANCE VTVL E ROBUSTEZ (MONTE CARLO)
+--------------------------------------------------------------------------------
+  [ ] Linearizacao do modelo em hover e sintese do controlador LQR/LQI no MATLAB
+  [ ] Comparacao de margens de ganho/fase e desempenho: PID Cascata vs. LQI
+  [ ] Maquina de estados de missao em Stateflow:
+      IDLE -> PREFLIGHT -> ARMED -> TAKEOFF -> HOVER -> DESCENT -> FLARE -> TOUCHDOWN
+      + Protecoes autonomas (ABORT > 35 deg, GCS_FAILSAFE em perda de telemetria)
+  [ ] Implementar lei de guiamento de aterragem:
+      - Perfil suave parametrico de flare (baseline seguro)
+      - ZEM/ZEV (Zero-Effort-Miss / Zero-Effort-Velocity) para aterragem guiada
+  [ ] Script de analise Monte Carlo (>= 100 simulacoes) com incertezas de CAD/HW
+      (massa +/-15%, CG +/-30 mm, excentricidade lateral, desalinhamento TVC, vento)
+  [ ] Devolver requisitos finais a equipa CAD/HW (margem TVC, binario servos, L_TVC)
+
+
+--------------------------------------------------------------------------------
+FASE 4 — INTEGRACAO NO HARDWARE (ARDUPILOT HAL) E IDENTIFICACAO EM BANCADA
+--------------------------------------------------------------------------------
+  [ ] Bancada 0 (Mesa): Flash ArduPilot na controladora, configuracao MTF-01P, SiK,
+      DShot600/AM32, Blackbox microSD e validacao de sentidos de eixos/servos
+  [ ] Bancada 1 (Celula de Carga): Medir curva real T(PWM, Vbat), constante de tempo
+      da EDF, contra-torque liquido k_Q, eficacia das aletas k_vane e espectro FFT de
+      vibracoes -> atualizar init_andorinha.m e afinar filtros Notch/Kalman com dados reais
+  [ ] Implementar mixer TVC + Aletas Roll no ArduPilot (FRAME_CLASS = 15 Lua / C++)
+  [ ] Validar offline os filtros Mahony/KF em MATLAB contra logs reais (microSD / EKF3)
+
+
+--------------------------------------------------------------------------------
+FASE 5 — CAMPANHA DE ENSAIOS PROGRESSIVOS E DEMONSTRACAO VTVL
+--------------------------------------------------------------------------------
+  [ ] Bancada 2a (1-DoF Roll): Validar estabilizacao de roll axial com aletas internas
+  [ ] Bancada 2b (2-DoF Cardan fixo): Validar malhas de atitude Pitch/Yaw (TVC)
+  [ ] Bancada 3 (Tethered Hover): Voo amarrado com cabo de seguranca (0,5 - 1,0 m)
+      para afinar altitude (LiDAR), controlo lateral (Optical Flow) e failsafes
+  [ ] Ensaios de voo livre controlado: Descolagem -> Hover -> Descida -> Flare -> Touchdown
+  [ ] Consolidacao de resultados, graficos e comparacao Simulacao vs. Voo Real para o PIC
+
+
+--------------------------------------------------------------------------------
+EXTENSOES OPCIONAIS (APENAS SE SOBRAR TEMPO APOS FASE 5)
+--------------------------------------------------------------------------------
+  [ ] ESKF 15-estados unificado (Error-State Extended Kalman Filter)
+  [ ] Benchmark comparativo com MPC em simulacao (Model Predictive Control Toolbox)
+  [ ] Exportacao de codigo C via Simulink Embedded Coder / modulo C++ dedicado
+================================================================================

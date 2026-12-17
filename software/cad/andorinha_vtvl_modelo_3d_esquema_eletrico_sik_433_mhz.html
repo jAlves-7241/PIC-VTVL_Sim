@@ -1,0 +1,2700 @@
+<!DOCTYPE html>
+<html lang="pt-PT" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ANDORINHA VTVL — Modelo 3D &amp; Esquema Matek H743-SLIM V3 (SiK 433 MHz)</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          },
+          colors: {
+            navy: {
+              950: '#0B1220',
+              900: '#111A2B',
+              850: '#162238',
+              800: '#1E2D47',
+              700: '#2A3D5E'
+            },
+            andorinha: {
+              gold: '#FFCB30',
+              power: '#E8743B',
+              signal: '#38BDF8',
+              uart: '#2DD4BF',
+              rf: '#A78BFA'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background-color: #0B1220;
+      color: #E2E8F0;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    /* Technical Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0B1220; }
+    ::-webkit-scrollbar-thumb { background: #263858; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3B5482; }
+
+    /* Custom Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      background: #1E2D47;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #FFCB30;
+      border: 2px solid #0B1220;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(255, 203, 48, 0.55);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+    input[type="range"].slider-signal::-webkit-slider-thumb {
+      background: #38BDF8;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.55);
+    }
+
+    /* 3D Canvas */
+    #viewport-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Floating 3D Labels */
+    .label-3d {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: pointer;
+      white-space: nowrap;
+      user-select: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .label-3d:hover {
+      z-index: 30 !important;
+      border-color: #38BDF8 !important;
+      background-color: rgba(11, 18, 32, 0.96) !important;
+    }
+    .label-3d.selected {
+      z-index: 40 !important;
+      border-color: #FFCB30 !important;
+      background-color: rgba(17, 26, 43, 0.98) !important;
+      box-shadow: 0 0 14px rgba(255, 203, 48, 0.45);
+    }
+
+    /* 2D Schematic Net Highlighting */
+    .net-element {
+      transition: opacity 0.22s ease, filter 0.22s ease;
+    }
+    .schematic-filtered .net-element {
+      opacity: 0.16;
+    }
+    .schematic-filtered .net-element.net-active {
+      opacity: 1;
+      filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.28));
+    }
+    .schematic-block {
+      cursor: pointer;
+      transition: opacity 0.22s ease, filter 0.22s ease;
+    }
+    .schematic-block:hover {
+      filter: brightness(1.12);
+    }
+    .schematic-filtered .schematic-block {
+      opacity: 0.28;
+    }
+    .schematic-filtered .schematic-block.block-active {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden bg-navy-950 text-slate-200">
+
+  <!-- ======================================================================= -->
+  <!-- TOP NAVIGATION BAR WITH PROMINENT VIEW SWITCHER                         -->
+  <!-- ======================================================================= -->
+  <header class="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-navy-900 border-b border-navy-800 shrink-0 z-40">
+    <!-- Left: Identity + Mobile Controls -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button id="btn-toggle-left" class="lg:hidden p-2 rounded-lg bg-navy-850 border border-navy-700 text-andorinha-gold hover:bg-navy-800" title="Controlos 3D">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+      </button>
+      <!-- Minimal Andorinha Crest Icon -->
+      <div class="w-8 h-8 rounded-xl bg-navy-950 border border-andorinha-gold/60 flex items-center justify-center shrink-0 shadow-inner">
+        <svg class="w-5 h-5 text-andorinha-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12c4.5-1.2 7.5-4.8 11-9 0 3.8 1.4 6.5 7 8-5.2 1.2-7.8 3.6-10 9-.6-3.4-2.5-5.8-8-8z"/>
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-xs sm:text-sm font-bold tracking-tight text-white truncate">
+          ANDORINHA VTVL <span class="text-andorinha-gold font-semibold">— Modelo 3D &amp; Esquema Matek H743-SLIM V3 (SiK 433 MHz)</span>
+        </h1>
+        <p class="hidden xl:block text-[11px] text-slate-400 truncate">
+          EDF FMS 70mm 6S · OddityRC Vortex F100 AM32 · MicoAir MTF-01P · Hobbywing UBEC 5A (6,0 V) · Sem LEDs/Buzzer
+        </p>
+      </div>
+    </div>
+
+    <!-- Center / Right: Prominent Segmented Tab Switch -->
+    <div class="flex items-center gap-2 shrink-0 ml-auto sm:ml-0">
+      <div class="inline-flex p-1 rounded-xl bg-navy-950 border border-navy-700 shadow-lg" role="tablist">
+        <button id="main-tab-3d" role="tab" aria-selected="true" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-andorinha-gold text-navy-950 shadow">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg>
+          <span>Modelo 3D <span class="hidden sm:inline">(Escala 1:1 mm)</span></span>
+        </button>
+        <button id="main-tab-2d" role="tab" aria-selected="false" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-navy-850">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
+          <span>Esquema Elétrico <span class="hidden sm:inline">&amp; Pinout Matek H743</span></span>
+        </button>
+      </div>
+
+      <button id="btn-toggle-right" class="lg:hidden p-2 rounded-lg bg-navy-850 border border-navy-700 text-andorinha-signal hover:bg-navy-800" title="Massa e Inspetor">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ======================================================================= -->
+  <!-- VIEW 1: INTERACTIVE 3D MODEL (1 UNIT = 1 MM)                            -->
+  <!-- ======================================================================= -->
+  <div id="view-3d" class="relative flex flex-1 min-h-0 overflow-hidden">
+
+    <!-- LEFT CONTROL PANEL (Dark Glass, Collapsible on Mobile) -->
+    <aside id="left-panel" class="fixed lg:static inset-y-0 left-0 z-30 w-[300px] xl:w-[320px] bg-navy-900/95 lg:bg-navy-900 backdrop-blur-md border-r border-navy-800 flex flex-col overflow-y-auto transform -translate-x-full lg:translate-x-0 transition-transform duration-200 pt-14 lg:pt-0">
+      <div class="lg:hidden flex items-center justify-between px-3 py-2 border-b border-navy-800">
+        <span class="text-xs font-semibold uppercase tracking-wider text-andorinha-gold">Controlos 3D</span>
+        <button id="close-left" class="px-2 py-1 rounded-lg bg-navy-800 text-slate-200 text-xs">Fechar ✕</button>
+      </div>
+
+      <div class="p-3 space-y-3">
+        <!-- CAMERA PRESETS -->
+        <section class="bg-navy-850 rounded-xl border border-navy-700/80 p-3 space-y-2">
+          <span class="text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400 block">Vistas de Câmara</span>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button data-cam="general" class="cam-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-andorinha-gold/20 text-andorinha-gold border border-andorinha-gold/50 transition">Vista Geral</button>
+            <button data-cam="cg" class="cam-btn px-2 py-1.5 rounded-lg text-[11px] font-medium bg-navy-950/70 text-slate-300 hover:bg-navy-800 border border-navy-700/70 transition">Zona CG (Matek/SiK)</button>
+            <button data-cam="base" class="cam-btn px-2 py-1.5 rounded-lg text-[11px] font-medium bg-navy-950/70 text-slate-300 hover:bg-navy-800 border border-navy-700/70 transition">Zona Base (EDF)</button>
+            <button data-cam="top" class="cam-btn px-2 py-1.5 rounded-lg text-[11px] font-medium bg-navy-950/70 text-slate-300 hover:bg-navy-800 border border-navy-700/70 transition">Topo (Anti-EMI)</button>
+          </div>
+        </section>
+
+        <!-- BATTERY HEIGHT & LIVE CG / L_TVC / TWR -->
+        <section class="bg-navy-850 rounded-xl border border-navy-700/80 p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-mono font-semibold uppercase tracking-wider text-andorinha-gold">Posição Bateria &amp; CG</span>
+            <button id="btn-reset-bat" class="text-[10px] text-slate-400 hover:text-white underline">Repor 710 mm</button>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-200 font-medium">Altura Bateria 6S (Y)</span>
+              <span id="readout-bat-y" class="font-mono font-bold text-andorinha-gold">710 mm</span>
+            </div>
+            <input id="slider-bat-y" type="range" min="550" max="860" step="5" value="710" class="w-full" />
+            <div class="flex justify-between text-[9px] font-mono text-slate-400 mt-0.5">
+              <span>550 mm</span>
+              <span>CNHL 1500mAh (251 g)</span>
+              <span>860 mm</span>
+            </div>
+          </div>
+
+          <!-- Dynamic Readouts -->
+          <div class="grid grid-cols-3 gap-1.5 font-mono text-center pt-1">
+            <div class="bg-navy-950 rounded-lg p-2 border border-andorinha-gold/40">
+              <div class="text-[9px] text-slate-400">Y<sub>CG</sub></div>
+              <div id="readout-cg" class="text-xs font-bold text-andorinha-gold mt-0.5">431 mm</div>
+            </div>
+            <div class="bg-navy-950 rounded-lg p-2 border border-navy-700">
+              <div class="text-[9px] text-slate-400">L<sub>TVC</sub></div>
+              <div id="readout-ltvc" class="text-xs font-bold text-andorinha-signal mt-0.5">191 mm</div>
+            </div>
+            <div class="bg-navy-950 rounded-lg p-2 border border-emerald-500/40">
+              <div class="text-[9px] text-slate-400">TWR<sub>fim</sub></div>
+              <div id="readout-twr" class="text-xs font-bold text-emerald-400 mt-0.5">1,40</div>
+            </div>
+          </div>
+          <div class="text-[9.5px] font-mono text-slate-400 flex justify-between px-0.5">
+            <span>Pivô TVC: Y = 240 mm</span>
+            <span>21,8 V · η = 0,85 · 1,2 kg</span>
+          </div>
+        </section>
+
+        <!-- LAYER VISIBILITY TOGGLES -->
+        <section class="bg-navy-850 rounded-xl border border-navy-700/80 p-3 space-y-1.5">
+          <span class="text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400 block mb-1">Camadas &amp; Cablagem 3D</span>
+          <div class="space-y-1 text-xs">
+            <label class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-navy-950/60 hover:bg-navy-950 cursor-pointer border border-transparent hover:border-navy-700">
+              <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-slate-400"></span>Estrutura / Pernas RC4WD</span>
+              <input id="tog-structure" type="checkbox" checked class="accent-amber-400 w-3.5 h-3.5" />
+            </label>
+            <label class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-navy-950/60 hover:bg-navy-950 cursor-pointer border border-transparent hover:border-navy-700">
+              <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-andorinha-power"></span>Potência 6S (Longarina A)</span>
+              <input id="tog-power" type="checkbox" checked class="accent-orange-500 w-3.5 h-3.5" />
+            </label>
+            <label class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-navy-950/60 hover:bg-navy-950 cursor-pointer border border-transparent hover:border-navy-700">
+              <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-andorinha-gold"></span>Barramento Servos 6,0 V</span>
+              <input id="tog-servopwr" type="checkbox" checked class="accent-amber-400 w-3.5 h-3.5" />
+            </label>
+            <label class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-navy-950/60 hover:bg-navy-950 cursor-pointer border border-transparent hover:border-navy-700">
+              <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-andorinha-signal"></span>Sinais PWM/DShot (Long. B)</span>
+              <input id="tog-signals" type="checkbox" checked class="accent-sky-400 w-3.5 h-3.5" />
+            </label>
+            <label class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-navy-950/60 hover:bg-navy-950 cursor-pointer border border-transparent hover:border-navy-700">
+              <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-andorinha-uart"></span>Dados UART (SiK + MTF-01P)</span>
+              <input id="tog-uart" type="checkbox" checked class="accent-teal-400 w-3.5 h-3.5" />
+            </label>
+            <label class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-navy-950/60 hover:bg-navy-950 cursor-pointer border border-transparent hover:border-navy-700">
+              <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>Cone 42° + Laser MTF-01P</span>
+              <input id="tog-cone" type="checkbox" checked class="accent-rose-400 w-3.5 h-3.5" />
+            </label>
+            <label class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-navy-950/60 hover:bg-navy-950 cursor-pointer border border-transparent hover:border-navy-700">
+              <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-sky-300"></span>Rotor EDF Animado (12 pás)</span>
+              <input id="tog-rotor" type="checkbox" checked class="accent-sky-400 w-3.5 h-3.5" />
+            </label>
+            <label class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-navy-950/60 hover:bg-navy-950 cursor-pointer border border-transparent hover:border-navy-700">
+              <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-sm bg-slate-200"></span>Etiquetas 3D Flutuantes</span>
+              <input id="tog-labels" type="checkbox" checked class="accent-amber-400 w-3.5 h-3.5" />
+            </label>
+          </div>
+        </section>
+
+        <!-- TVC & ROLL ACTUATOR TESTER -->
+        <section class="bg-navy-850 rounded-xl border border-navy-700/80 p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-mono font-semibold uppercase tracking-wider text-andorinha-signal">Testador TVC &amp; Aletas Roll</span>
+            <button id="btn-tvc-reset" class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-navy-950 text-slate-300 hover:text-white border border-navy-700 transition">Reset 0°</button>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Gimbal Pitch (S3)</span>
+              <span id="val-pitch" class="font-mono text-andorinha-signal font-semibold">0,0°</span>
+            </div>
+            <input id="slider-pitch" type="range" min="-10" max="10" step="0.5" value="0" class="w-full slider-signal" />
+            <div class="flex justify-between text-[9px] font-mono text-slate-500 mt-0.5">
+              <span>-10°</span>
+              <span class="text-emerald-400 font-semibold">±5° nominal</span>
+              <span>+10°</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Gimbal Yaw (S4)</span>
+              <span id="val-yaw" class="font-mono text-andorinha-signal font-semibold">0,0°</span>
+            </div>
+            <input id="slider-yaw" type="range" min="-10" max="10" step="0.5" value="0" class="w-full slider-signal" />
+            <div class="flex justify-between text-[9px] font-mono text-slate-500 mt-0.5">
+              <span>-10°</span>
+              <span class="text-emerald-400 font-semibold">±5° nominal</span>
+              <span>+10°</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Aletas Internas Roll (S5)</span>
+              <span id="val-roll" class="font-mono text-andorinha-gold font-semibold">0°</span>
+            </div>
+            <input id="slider-roll" type="range" min="-20" max="20" step="1" value="0" class="w-full" />
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- CENTER: THREE.JS VIEWPORT -->
+    <main id="viewport-container" class="relative flex-1 min-w-0 bg-navy-950 overflow-hidden">
+      <canvas id="viewport-canvas"></canvas>
+
+      <!-- Floating 3D Labels Container -->
+      <div id="labels-overlay" class="absolute inset-0 pointer-events-none overflow-hidden z-10"></div>
+
+      <!-- Bottom-Left Anti-EMI Legend -->
+      <div class="absolute bottom-3 left-3 z-20 hidden sm:flex flex-col gap-1 bg-navy-900/85 backdrop-blur-md px-3 py-2 rounded-xl border border-navy-700/80 text-[10px] font-mono shadow-xl pointer-events-none">
+        <div class="text-andorinha-gold font-semibold uppercase tracking-wider text-[9px]">Separação Anti-EMI — 4 Longarinas (H=1000 · D=110 mm)</div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-200">
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1 rounded bg-andorinha-power inline-block"></span>Long. A: 12AWG 6S (68A)</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1 rounded bg-andorinha-signal inline-block"></span>Long. B: DShot + PWM</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1 rounded bg-andorinha-gold inline-block"></span>UBEC 6,0V (Só Servos)</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-1 rounded bg-andorinha-uart inline-block"></span>UART (SiK 433 + MTF-01P)</span>
+        </div>
+      </div>
+
+      <!-- Bottom-Right Interaction Hint -->
+      <div class="absolute bottom-3 right-3 z-20 hidden xl:block bg-navy-900/80 backdrop-blur px-2.5 py-1.5 rounded-lg border border-navy-700/80 text-[10px] text-slate-400 pointer-events-none">
+        Arrastar: Rodar · Scroll: Zoom · Botão Dir./Shift: Pan · Clicar peça: Inspecionar
+      </div>
+
+      <!-- WebGL Fallback Box -->
+      <div id="webgl-error" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-navy-950/95 p-6">
+        <div class="max-w-md bg-navy-900 border border-red-500/40 rounded-xl p-5 text-center space-y-2">
+          <h2 class="text-sm font-bold text-red-400">Erro ao inicializar WebGL 3D</h2>
+          <p id="webgl-error-msg" class="text-xs text-slate-300"></p>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT PANEL: MASS BUDGET SUMMARY + COMPONENT INSPECTOR -->
+    <aside id="right-panel" class="fixed lg:static inset-y-0 right-0 z-30 w-[315px] xl:w-[360px] bg-navy-900/95 lg:bg-navy-900 backdrop-blur-md border-l border-navy-800 flex flex-col overflow-hidden transform translate-x-full lg:translate-x-0 transition-transform duration-200 pt-14 lg:pt-0">
+      <div class="lg:hidden flex items-center justify-between px-3 py-2 border-b border-navy-800 shrink-0">
+        <span class="text-xs font-semibold uppercase tracking-wider text-andorinha-signal">Massa &amp; Inspetor</span>
+        <button id="close-right" class="px-2 py-1 rounded-lg bg-navy-800 text-slate-200 text-xs">Fechar ✕</button>
+      </div>
+
+      <!-- LIVE MASS BUDGET SUMMARY CARD -->
+      <div class="p-3 border-b border-navy-800 bg-navy-950/50 shrink-0 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-mono font-semibold uppercase tracking-wider text-andorinha-gold">Balanço de Massa (Opção SiK)</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">1200 g / Teto 1300 g</span>
+        </div>
+
+        <!-- Stacked Mass Bar -->
+        <div class="w-full h-4 rounded-lg overflow-hidden flex bg-navy-950 border border-navy-700 font-mono text-[9px] font-bold">
+          <div style="width:55.33%" class="bg-andorinha-power text-navy-950 flex items-center justify-center" title="Eletrónica + Propulsão: 664 g">664g</div>
+          <div style="width:14.58%" class="bg-yellow-400 text-navy-950 flex items-center justify-center" title="Trem de Aterragem: 175 g">175g</div>
+          <div style="width:30.09%" class="bg-slate-400 text-navy-950 flex items-center justify-center" title="Estrutura + Gimbal: 361 g">361g</div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 text-[10px]">
+          <div class="bg-navy-850 rounded-lg p-1.5 border border-navy-700/70">
+            <div class="flex items-center gap-1 text-slate-400"><span class="w-1.5 h-1.5 rounded-full bg-andorinha-power"></span>Eletr.+Prop.</div>
+            <div class="font-mono font-bold text-white text-xs mt-0.5">664 g</div>
+          </div>
+          <div class="bg-navy-850 rounded-lg p-1.5 border border-navy-700/70">
+            <div class="flex items-center gap-1 text-slate-400"><span class="w-1.5 h-1.5 rounded-full bg-yellow-400"></span>Trem RC4WD</div>
+            <div class="font-mono font-bold text-white text-xs mt-0.5">175 g</div>
+          </div>
+          <div class="bg-navy-850 rounded-lg p-1.5 border border-navy-700/70">
+            <div class="flex items-center gap-1 text-slate-400"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Estr.+Gimbal</div>
+            <div class="font-mono font-bold text-white text-xs mt-0.5">361 g</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SELECTED COMPONENT INSPECTOR -->
+      <div id="inspector-card" class="p-3 border-b border-navy-800 bg-navy-850/70 shrink-0 max-h-[42%] overflow-y-auto">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- SCROLLABLE COMPONENT LIST -->
+      <div class="flex-1 overflow-y-auto p-3 space-y-3">
+        <div>
+          <div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-andorinha-power mb-1.5 px-1">
+            <span>Eletrónica &amp; Propulsão (SiK · s/ LEDs)</span>
+            <span class="font-bold">664 g</span>
+          </div>
+          <div id="list-elec" class="space-y-1"></div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5 px-1">
+            <span>Mecânica &amp; Trem de Aterragem</span>
+            <span class="font-bold">536 g</span>
+          </div>
+          <div id="list-mech" class="space-y-1"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Mobile Backdrop -->
+    <div id="mobile-backdrop" class="hidden fixed inset-0 bg-black/60 z-20 lg:hidden"></div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- VIEW 2: DEDICATED 2D INTERACTIVE SCHEMATIC & MATEK H743-SLIM V3 PINOUT  -->
+  <!-- ======================================================================= -->
+  <div id="view-2d" class="hidden flex-1 overflow-y-auto bg-navy-950">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-6 py-5 space-y-5">
+
+      <!-- TOP BAR: CIRCUIT NET FILTERS & SAFETY NOTICE -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-navy-900 border border-navy-800 rounded-2xl p-4 shadow-lg">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-andorinha-rf/20 text-andorinha-rf border border-andorinha-rf/40">OPÇÃO SiK 433 MHz</span>
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-navy-850 text-slate-300 border border-navy-700">Sem LEDs / Sem Buzzer</span>
+          </div>
+          <h2 class="text-base sm:text-lg font-bold text-white mt-1">Esquema Elétrico Interativo — Matek H743-SLIM V3</h2>
+          <p class="text-xs text-slate-400">Passa o rato ou clica num circuito abaixo (ou num bloco do diagrama) para isolar as respetivas ligações e pinos.</p>
+        </div>
+
+        <!-- Interactive Circuit Net Filter Buttons -->
+        <div id="net-filters" class="flex flex-wrap gap-1.5">
+          <button data-net="all" class="net-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-andorinha-gold text-navy-950 border border-andorinha-gold transition">Todos</button>
+          <button data-net="power6s" class="net-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-navy-850 text-slate-200 hover:bg-navy-800 border border-andorinha-power/50 transition flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-andorinha-power"></span>Potência 6S</button>
+          <button data-net="servos6v" class="net-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-navy-850 text-slate-200 hover:bg-navy-800 border border-andorinha-gold/50 transition flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-andorinha-gold"></span>Servos 6,0 V</button>
+          <button data-net="dshot" class="net-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-navy-850 text-slate-200 hover:bg-navy-800 border border-andorinha-signal/50 transition flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-andorinha-signal"></span>DShot + ESC TLM</button>
+          <button data-net="pwm" class="net-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-navy-850 text-slate-200 hover:bg-navy-800 border border-sky-400/50 transition flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-300"></span>PWM Servos</button>
+          <button data-net="sik" class="net-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-navy-850 text-slate-200 hover:bg-navy-800 border border-andorinha-rf/50 transition flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-andorinha-rf"></span>UART7 SiK</button>
+          <button data-net="mtf" class="net-filter-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-navy-850 text-slate-200 hover:bg-navy-800 border border-andorinha-uart/50 transition flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-andorinha-uart"></span>UART4 MTF-01P</button>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE VECTOR SVG SCHEMATIC -->
+      <div class="bg-navy-900 border border-navy-800 rounded-2xl p-3 sm:p-5 shadow-2xl overflow-x-auto">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <div id="active-net-description" class="text-xs font-mono text-andorinha-gold">
+            Vista Completa — Separação Anti-EMI: Longarina A (Potência 12AWG) vs. Longarina B (Sinais DShot/PWM/UART)
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="svg-zoom-out" class="px-2 py-1 rounded-lg bg-navy-850 hover:bg-navy-800 border border-navy-700 text-xs font-mono text-slate-300" title="Reduzir">−</button>
+            <span id="svg-zoom-label" class="text-[11px] font-mono text-slate-400 w-10 text-center">100%</span>
+            <button id="svg-zoom-in" class="px-2 py-1 rounded-lg bg-navy-850 hover:bg-navy-800 border border-navy-700 text-xs font-mono text-slate-300" title="Ampliar">+</button>
+            <button id="svg-zoom-reset" class="px-2 py-1 rounded-lg bg-navy-850 hover:bg-navy-800 border border-navy-700 text-[11px] font-mono text-slate-300">Repor</button>
+          </div>
+        </div>
+
+        <div id="svg-scroll-frame" class="w-full overflow-auto rounded-xl bg-navy-950 border border-navy-800/80 p-2">
+          <svg id="schematic-svg" viewBox="0 0 1340 790" class="w-full min-w-[980px] h-auto select-none transition-transform duration-150 origin-top-left" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <!-- Arrowhead Markers -->
+              <marker id="arr-power" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#E8743B" />
+              </marker>
+              <marker id="arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#FFCB30" />
+              </marker>
+              <marker id="arr-signal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38BDF8" />
+              </marker>
+              <marker id="arr-uart" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2DD4BF" />
+              </marker>
+              <marker id="arr-rf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#A78BFA" />
+              </marker>
+
+              <!-- Subtle Blueprint Grid Pattern -->
+              <pattern id="cad-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+                <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#162238" stroke-width="0.7" />
+              </pattern>
+            </defs>
+
+            <!-- Background Blueprint -->
+            <rect x="0" y="0" width="1340" height="790" fill="#0B1220" rx="12" />
+            <rect x="0" y="0" width="1340" height="790" fill="url(#cad-grid)" rx="12" />
+
+            <!-- =========================================================== -->
+            <!-- PHYSICAL ZONE FRAMES                                        -->
+            <!-- =========================================================== -->
+            <!-- Zone 1: Upper / CG Avionics Bay -->
+            <rect x="24" y="24" width="975" height="335" rx="14" fill="#111A2B" fill-opacity="0.55" stroke="#2A3D5E" stroke-width="1.5" stroke-dasharray="8 6" />
+            <text x="42" y="48" fill="#FFCB30" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" letter-spacing="0.8">
+              ZONA SUPERIOR / CENTRO DE GRAVIDADE (Y = 550 – 850 mm) — BATERIA, FC &amp; RÁDIO SiK
+            </text>
+
+            <!-- Zone 2: Lower / Propulsion & Gimbal Base -->
+            <rect x="24" y="438" width="975" height="328" rx="14" fill="#111A2B" fill-opacity="0.55" stroke="#2A3D5E" stroke-width="1.5" stroke-dasharray="8 6" />
+            <text x="42" y="462" fill="#E8743B" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" letter-spacing="0.8">
+              ZONA INFERIOR / PROPULSÃO &amp; GIMBAL (Y = 200 – 300 mm) — ALTA POTÊNCIA &amp; ATUADORES
+            </text>
+
+            <!-- Zone 3: Ground Control Station (GCS) -->
+            <rect x="1028" y="24" width="288" height="335" rx="14" fill="#16142A" fill-opacity="0.6" stroke="#A78BFA" stroke-opacity="0.5" stroke-width="1.5" stroke-dasharray="6 5" />
+            <text x="1044" y="48" fill="#A78BFA" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" letter-spacing="0.8">
+              ESTAÇÃO DE SOLO (GCS)
+            </text>
+
+            <!-- Zone 4: Lateral Sensor Bay -->
+            <rect x="1028" y="438" width="288" height="328" rx="14" fill="#0F2026" fill-opacity="0.55" stroke="#2DD4BF" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="6 5" />
+            <text x="1044" y="462" fill="#2DD4BF" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" letter-spacing="0.8">
+              CONSOLA LATERAL (Y = 350 mm)
+            </text>
+
+            <!-- Anti-EMI Longarina Separation Bar -->
+            <line x1="24" y1="398" x2="999" y2="398" stroke="#1E2D47" stroke-width="1.5" stroke-dasharray="3 5" />
+
+            <!-- =========================================================== -->
+            <!-- WIRES & NETS (Grouped by data-net for interactive filtering)-->
+            <!-- =========================================================== -->
+
+            <!-- NET: power6s (Orange 12AWG Longarina A + 20AWG taps) -->
+            <g class="net-element" data-net="power6s">
+              <!-- Main 12AWG Twisted Battery XT60 -> Vortex F100 ESC -->
+              <path d="M 155 245 L 155 508" fill="none" stroke="#E8743B" stroke-width="5.5" marker-end="url(#arr-power)" />
+              <!-- Badge Longarina A -->
+              <rect x="52" y="378" width="206" height="40" rx="8" fill="#1F120C" stroke="#E8743B" stroke-width="1.5" />
+              <text x="155" y="395" text-anchor="middle" fill="#FDBA74" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">LONGARINA A · 12AWG</text>
+              <text x="155" y="410" text-anchor="middle" fill="#E8743B" font-family="JetBrains Mono, monospace" font-size="10">Entrançado 6S (até 68 A)</text>
+
+              <!-- 20AWG Branch Battery -> Matek Vbat / G -->
+              <path d="M 272 152 L 352 152" fill="none" stroke="#E8743B" stroke-width="3" marker-end="url(#arr-power)" />
+              <rect x="282" y="128" width="60" height="18" rx="4" fill="#0B1220" stroke="#E8743B" stroke-width="1" />
+              <text x="312" y="140" text-anchor="middle" fill="#FDBA74" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600">20AWG</text>
+
+              <!-- 20AWG Branch 6S Tap at Base -> Hobbywing UBEC 5A Input -->
+              <circle cx="155" cy="482" r="5" fill="#E8743B" />
+              <path d="M 155 482 L 478 482 L 478 514" fill="none" stroke="#E8743B" stroke-width="3" marker-end="url(#arr-power)" />
+              <text x="330" y="476" text-anchor="middle" fill="#FDBA74" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">Derivação 20AWG 6S (22,2 V nom.)</text>
+
+              <!-- 3-Phase 14AWG Motor Wires ESC -> EDF -->
+              <path d="M 125 630 L 125 660" fill="none" stroke="#E8743B" stroke-width="3" marker-end="url(#arr-power)" />
+              <path d="M 155 630 L 155 660" fill="none" stroke="#E8743B" stroke-width="3" marker-end="url(#arr-power)" />
+              <path d="M 185 630 L 185 660" fill="none" stroke="#E8743B" stroke-width="3" marker-end="url(#arr-power)" />
+              <text x="242" y="650" fill="#FDBA74" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">3× 14AWG (solda direta)</text>
+            </g>
+
+            <!-- NET: servos6v (Gold 6.0V ONLY UBEC -> JR Servo Bus -> 3 Servos) -->
+            <g class="net-element" data-net="servos6v">
+              <path d="M 594 562 L 664 562" fill="none" stroke="#FFCB30" stroke-width="4.5" marker-end="url(#arr-gold)" />
+              <text x="629" y="550" text-anchor="middle" fill="#FFCB30" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">+6,0 V</text>
+              <text x="629" y="578" text-anchor="middle" fill="#FDE68A" font-family="JetBrains Mono, monospace" font-size="9.5">5A / GND</text>
+
+              <!-- Bus -> 3 Servos Power lines -->
+              <path d="M 716 618 L 716 658" fill="none" stroke="#FFCB30" stroke-width="3" marker-end="url(#arr-gold)" />
+              <path d="M 822 618 L 822 658" fill="none" stroke="#FFCB30" stroke-width="3" marker-end="url(#arr-gold)" />
+              <path d="M 928 618 L 928 658" fill="none" stroke="#FFCB30" stroke-width="3" marker-end="url(#arr-gold)" />
+
+              <!-- Prohibition Tag: NEVER connect +6V to FC -->
+              <rect x="372" y="638" width="218" height="36" rx="7" fill="#2A0F14" stroke="#EF4444" stroke-width="1.3" />
+              <text x="481" y="653" text-anchor="middle" fill="#FCA5A5" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">⚠ NUNCA LIGAR +6,0 V À FC!</text>
+              <text x="481" y="667" text-anchor="middle" fill="#FECACA" font-family="Inter, sans-serif" font-size="9">Isolamento total evita brownout</text>
+            </g>
+
+            <!-- NET: dshot (Blue S1 DShot600 + RX8 ESC TLM -> Vortex F100) -->
+            <g class="net-element" data-net="dshot">
+              <path d="M 455 334 L 455 398 L 315 398 L 315 568 L 274 568" fill="none" stroke="#38BDF8" stroke-width="3" marker-end="url(#arr-signal)" marker-start="url(#arr-signal)" />
+              <rect x="348" y="378" width="216" height="40" rx="8" fill="#0C1F33" stroke="#38BDF8" stroke-width="1.5" />
+              <text x="456" y="395" text-anchor="middle" fill="#7DD3FC" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">TIM3: S1 (DShot600 Bi-Dir)</text>
+              <text x="456" y="410" text-anchor="middle" fill="#38BDF8" font-family="JetBrains Mono, monospace" font-size="9.5">+ RX8 (UART8 · ESC TLM 115k)</text>
+            </g>
+
+            <!-- NET: pwm (Blue S3/S4/S5 PWM 333Hz + G_ref down Longarina B -> Servo Bus -> 3 Servos) -->
+            <g class="net-element" data-net="pwm">
+              <path d="M 595 334 L 595 398 L 822 398 L 822 508" fill="none" stroke="#38BDF8" stroke-width="3.2" marker-end="url(#arr-signal)" />
+              <rect x="698" y="378" width="248" height="40" rx="8" fill="#0C1F33" stroke="#38BDF8" stroke-width="1.5" />
+              <text x="822" y="395" text-anchor="middle" fill="#7DD3FC" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">LONGARINA B · TIM5 (333 Hz)</text>
+              <text x="822" y="410" text-anchor="middle" fill="#38BDF8" font-family="JetBrains Mono, monospace" font-size="9.5">S3 Pitch · S4 Yaw · S5 Roll + G_ref</text>
+
+              <!-- Signal Lines from JR Bus to each Servo -->
+              <path d="M 730 618 L 730 658" fill="none" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#arr-signal)" />
+              <path d="M 836 618 L 836 658" fill="none" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#arr-signal)" />
+              <path d="M 942 618 L 942 658" fill="none" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#arr-signal)" />
+            </g>
+
+            <!-- NET: sik (Teal UART7 + Purple RF 433 MHz -> USB Dongle -> GCS Laptop) -->
+            <g class="net-element" data-net="sik">
+              <!-- Matek UART7 (SERIAL1/TELEM1) <-> SiK Air -->
+              <path d="M 664 150 L 758 150" fill="none" stroke="#2DD4BF" stroke-width="3" marker-start="url(#arr-uart)" marker-end="url(#arr-uart)" />
+              <rect x="673" y="122" width="76" height="22" rx="4" fill="#0B1220" stroke="#2DD4BF" stroke-width="1" />
+              <text x="711" y="137" text-anchor="middle" fill="#5EEAD4" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">UART7 · 57k</text>
+              <text x="711" y="166" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="9">TX7/RX7/5V/G</text>
+
+              <!-- Wireless RF 433 MHz Link Air <-> Ground -->
+              <path d="M 976 150 L 1054 150" fill="none" stroke="#A78BFA" stroke-width="3" stroke-dasharray="6 5" marker-start="url(#arr-rf)" marker-end="url(#arr-rf)" />
+              <rect x="981" y="114" width="68" height="26" rx="5" fill="#1D1533" stroke="#A78BFA" stroke-width="1.2" />
+              <text x="1015" y="125" text-anchor="middle" fill="#DDD6FE" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">RF 433 MHz</text>
+              <text x="1015" y="136" text-anchor="middle" fill="#A78BFA" font-family="JetBrains Mono, monospace" font-size="8.5">100mW UE</text>
+
+              <!-- USB Dongle -> GCS Laptop -->
+              <path d="M 1172 192 L 1172 232" fill="none" stroke="#A78BFA" stroke-width="2.5" marker-start="url(#arr-rf)" marker-end="url(#arr-rf)" />
+              <text x="1202" y="216" fill="#C4B5FD" font-family="JetBrains Mono, monospace" font-size="9.5">USB COM</text>
+            </g>
+
+            <!-- NET: mtf (Teal UART4 -> MicoAir MTF-01P) -->
+            <g class="net-element" data-net="mtf">
+              <path d="M 664 268 L 1012 268 L 1012 565 L 1054 565" fill="none" stroke="#2DD4BF" stroke-width="3" marker-start="url(#arr-uart)" marker-end="url(#arr-uart)" />
+              <rect x="758" y="246" width="224" height="24" rx="5" fill="#0B1F22" stroke="#2DD4BF" stroke-width="1.2" />
+              <text x="870" y="262" text-anchor="middle" fill="#5EEAD4" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">UART4 (SERIAL6 · 115200 · 100 Hz)</text>
+              <text x="870" y="284" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="9">TX4 / RX4 / 5V / G (JST-GH 4p)</text>
+            </g>
+
+            <!-- =========================================================== -->
+            <!-- COMPONENT BLOCKS                                            -->
+            <!-- =========================================================== -->
+
+            <!-- BLOCK: Battery CNHL 6S -->
+            <g class="schematic-block" data-nets="power6s">
+              <rect x="44" y="88" width="228" height="156" rx="12" fill="#1C1410" stroke="#E8743B" stroke-width="2.2" />
+              <rect x="44" y="88" width="228" height="30" rx="12" fill="#E8743B" fill-opacity="0.18" />
+              <text x="158" y="108" text-anchor="middle" fill="#FDBA74" font-family="Inter, sans-serif" font-size="13" font-weight="700">Bateria CNHL Black 6S</text>
+              <text x="158" y="136" text-anchor="middle" fill="#E2E8F0" font-family="JetBrains Mono, monospace" font-size="11.5">1500 mAh · 130C · 22,2 V</text>
+              <text x="158" y="156" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="10.5">V_cheia: 25,2 V · V_fim: 22,0 V</text>
+              <text x="158" y="176" text-anchor="middle" fill="#FFCB30" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">Conector XT60 · 251 g</text>
+              <rect x="64" y="194" width="188" height="34" rx="6" fill="#0B1220" stroke="#E8743B" stroke-opacity="0.5" />
+              <text x="158" y="209" text-anchor="middle" fill="#CBD5E1" font-family="JetBrains Mono, monospace" font-size="9.5">Montada no Topo (Y = 710 mm)</text>
+              <text x="158" y="222" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="9">Eleva CG e Braço L_TVC</text>
+            </g>
+
+            <!-- BLOCK: Matek H743-SLIM V3 (Centerpiece) -->
+            <g class="schematic-block" data-nets="power6s dshot pwm sik mtf">
+              <rect x="356" y="76" width="308" height="258" rx="14" fill="#0E1A2E" stroke="#FFCB30" stroke-width="2.6" />
+              <rect x="356" y="76" width="308" height="38" rx="14" fill="#FFCB30" fill-opacity="0.14" />
+              <text x="510" y="100" text-anchor="middle" fill="#FFCB30" font-family="Inter, sans-serif" font-size="15" font-weight="800">MATEK H743-SLIM V3</text>
+
+              <text x="510" y="132" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">STM32H743 (480 MHz · 2 MB Flash)</text>
+              <text x="510" y="150" text-anchor="middle" fill="#7DD3FC" font-family="JetBrains Mono, monospace" font-size="10.5">Dual IMU: ICM-42688-P + ICM-42605</text>
+              <text x="510" y="168" text-anchor="middle" fill="#7DD3FC" font-family="JetBrains Mono, monospace" font-size="10.5">Barómetro DPS310 · microSD (Blackbox)</text>
+              <text x="510" y="186" text-anchor="middle" fill="#FDBA74" font-family="JetBrains Mono, monospace" font-size="10">Entrada 6S (Vbat/G) · BEC 5V/2A Interno · 12 g</text>
+
+              <!-- Verified Pin Boxes inside Matek -->
+              <rect x="372" y="202" width="134" height="54" rx="7" fill="#0B1220" stroke="#38BDF8" stroke-opacity="0.6" />
+              <text x="439" y="218" text-anchor="middle" fill="#38BDF8" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">SAÍDAS MOTOR/SERVOS</text>
+              <text x="439" y="233" text-anchor="middle" fill="#E2E8F0" font-family="JetBrains Mono, monospace" font-size="9.5">TIM3: S1 + RX8 (U8)</text>
+              <text x="439" y="247" text-anchor="middle" fill="#E2E8F0" font-family="JetBrains Mono, monospace" font-size="9.5">TIM5: S3, S4, S5 + G</text>
+
+              <rect x="514" y="202" width="134" height="54" rx="7" fill="#0B1220" stroke="#2DD4BF" stroke-opacity="0.6" />
+              <text x="581" y="218" text-anchor="middle" fill="#2DD4BF" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">PORTAS SÉRIE ATIVAS</text>
+              <text x="581" y="233" text-anchor="middle" fill="#E2E8F0" font-family="JetBrains Mono, monospace" font-size="9.5">UART7 (SER1): SiK</text>
+              <text x="581" y="247" text-anchor="middle" fill="#E2E8F0" font-family="JetBrains Mono, monospace" font-size="9.5">UART4 (SER6): MTF-01P</text>
+
+              <!-- Reserved Future Ports -->
+              <rect x="372" y="266" width="276" height="52" rx="7" fill="#131F33" stroke="#475569" stroke-dasharray="4 3" />
+              <text x="510" y="282" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">PORTAS DE RESERVA (FUTURO)</text>
+              <text x="510" y="297" text-anchor="middle" fill="#CBD5E1" font-family="JetBrains Mono, monospace" font-size="9.5">UART2 (SERIAL3 / GPS1) → GPS M10 (&gt;15 m)</text>
+              <text x="510" y="310" text-anchor="middle" fill="#CBD5E1" font-family="JetBrains Mono, monospace" font-size="9.5">UART6 (SERIAL7) → Recetor ELRS RC (Opcional)</text>
+            </g>
+
+            <!-- BLOCK: SiK Telemetry Radio V3 Air Module -->
+            <g class="schematic-block" data-nets="sik">
+              <rect x="762" y="88" width="214" height="126" rx="12" fill="#18132B" stroke="#A78BFA" stroke-width="2.2" />
+              <rect x="762" y="88" width="214" height="30" rx="12" fill="#A78BFA" fill-opacity="0.18" />
+              <text x="869" y="108" text-anchor="middle" fill="#DDD6FE" font-family="Inter, sans-serif" font-size="13" font-weight="700">SiK Radio V3 (Ar)</text>
+              <text x="869" y="135" text-anchor="middle" fill="#E2E8F0" font-family="JetBrains Mono, monospace" font-size="11">433 MHz · 100 mW (UE)</text>
+              <text x="869" y="153" text-anchor="middle" fill="#5EEAD4" font-family="JetBrains Mono, monospace" font-size="10">MAVLink2 · 57600 bps</text>
+              <text x="869" y="172" text-anchor="middle" fill="#CBD5E1" font-family="JetBrains Mono, monospace" font-size="10">Antena Monopolo 170 mm</text>
+              <text x="869" y="194" text-anchor="middle" fill="#FFCB30" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">Longarina B (Y=620) · 18 g</text>
+            </g>
+
+            <!-- BLOCK: SiK USB Dongle (Ground) -->
+            <g class="schematic-block" data-nets="sik">
+              <rect x="1058" y="106" width="228" height="86" rx="12" fill="#18132B" stroke="#A78BFA" stroke-width="2" />
+              <text x="1172" y="132" text-anchor="middle" fill="#DDD6FE" font-family="Inter, sans-serif" font-size="13" font-weight="700">SiK USB Dongle (Terra)</text>
+              <text x="1172" y="153" text-anchor="middle" fill="#CBD5E1" font-family="JetBrains Mono, monospace" font-size="10.5">433 MHz · Antena SMA</text>
+              <text x="1172" y="173" text-anchor="middle" fill="#A78BFA" font-family="JetBrains Mono, monospace" font-size="10">Plug &amp; Play · 57600 bps</text>
+            </g>
+
+            <!-- BLOCK: GCS Laptop -->
+            <g class="schematic-block" data-nets="sik">
+              <rect x="1058" y="236" width="228" height="104" rx="12" fill="#131B2E" stroke="#A78BFA" stroke-width="1.8" />
+              <text x="1172" y="260" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="13" font-weight="700">Portátil GCS</text>
+              <text x="1172" y="280" text-anchor="middle" fill="#CBD5E1" font-family="JetBrains Mono, monospace" font-size="10">Mission Planner / pymavlink</text>
+              <text x="1172" y="298" text-anchor="middle" fill="#5EEAD4" font-family="JetBrains Mono, monospace" font-size="9.5">Gatilho Etapas + Telemetria 5 Hz</text>
+              <rect x="1074" y="309" width="196" height="22" rx="5" fill="#2A0F14" stroke="#EF4444" stroke-width="1" />
+              <text x="1172" y="324" text-anchor="middle" fill="#FCA5A5" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">[ESPAÇO] → Aborto Forçado</text>
+            </g>
+
+            <!-- BLOCK: OddityRC Vortex F100 AM32 ESC -->
+            <g class="schematic-block" data-nets="power6s dshot">
+              <rect x="44" y="512" width="228" height="118" rx="12" fill="#1C1410" stroke="#E8743B" stroke-width="2.2" />
+              <rect x="44" y="512" width="228" height="28" rx="12" fill="#E8743B" fill-opacity="0.18" />
+              <text x="158" y="531" text-anchor="middle" fill="#FDBA74" font-family="Inter, sans-serif" font-size="13" font-weight="700">OddityRC Vortex F100</text>
+              <text x="158" y="556" text-anchor="middle" fill="#E2E8F0" font-family="JetBrains Mono, monospace" font-size="10.5">100 A · AM32 · DShot600 Bi-Dir</text>
+              <text x="158" y="574" text-anchor="middle" fill="#7DD3FC" font-family="JetBrains Mono, monospace" font-size="10">Telemetria eRPM + Corrente → RX8</text>
+              <text x="158" y="592" text-anchor="middle" fill="#FFCB30" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">+ 2× Caps Low-ESR 35V 1500µF</text>
+              <text x="158" y="614" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="9.5">Sem BEC · Fluxo Admissão · 26 g</text>
+            </g>
+
+            <!-- BLOCK: EDF FMS 70mm 6S V2 Pro -->
+            <g class="schematic-block" data-nets="power6s">
+              <rect x="44" y="664" width="228" height="84" rx="12" fill="#0E1B2F" stroke="#38BDF8" stroke-width="2" />
+              <text x="158" y="689" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="13" font-weight="700">EDF FMS 70mm 6S V2 Pro</text>
+              <text x="158" y="709" text-anchor="middle" fill="#FFCB30" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">3060-1900KV · 2,6–2,7 kgf</text>
+              <text x="158" y="729" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="10">Clearance Y = 200 mm · 250 g</text>
+            </g>
+
+            <!-- BLOCK: Hobbywing UBEC 5A -->
+            <g class="schematic-block" data-nets="power6s servos6v">
+              <rect x="372" y="518" width="222" height="106" rx="12" fill="#211B0C" stroke="#FFCB30" stroke-width="2.2" />
+              <rect x="372" y="518" width="222" height="28" rx="12" fill="#FFCB30" fill-opacity="0.16" />
+              <text x="483" y="537" text-anchor="middle" fill="#FFCB30" font-family="Inter, sans-serif" font-size="13" font-weight="700">Hobbywing UBEC 5A</text>
+              <text x="483" y="562" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">6S → 6,0 V Fixo (Jumper)</text>
+              <text x="483" y="582" text-anchor="middle" fill="#FDE68A" font-family="JetBrains Mono, monospace" font-size="10">5 A cont. / 7,5 A pico (Blindado)</text>
+              <text x="483" y="604" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="9.5">Pior caso 3 servos: ~3,6 A · 15 g</text>
+            </g>
+
+            <!-- BLOCK: JR 3-Pin Servo Bus -->
+            <g class="schematic-block" data-nets="servos6v pwm">
+              <rect x="668" y="512" width="308" height="106" rx="12" fill="#131E30" stroke="#38BDF8" stroke-width="2" />
+              <text x="822" y="538" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="13" font-weight="700">Barramento Servos (Fichas JR 3p)</text>
+              <text x="822" y="560" text-anchor="middle" fill="#FFCB30" font-family="JetBrains Mono, monospace" font-size="10.5">Pino Central (+6,0 V) + GND ← UBEC 5A</text>
+              <text x="822" y="580" text-anchor="middle" fill="#7DD3FC" font-family="JetBrains Mono, monospace" font-size="10.5">Pino Sinal (S3, S4, S5) + G_ref ← Matek H743</text>
+              <text x="822" y="600" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="9.5">TIM5 independente de TIM3 (zero conflito DShot)</text>
+            </g>
+
+            <!-- BLOCKS: 3 Servos (Pitch, Yaw, Roll) -->
+            <g class="schematic-block" data-nets="servos6v pwm">
+              <!-- Pitch -->
+              <rect x="668" y="662" width="96" height="86" rx="10" fill="#101B2E" stroke="#38BDF8" stroke-width="1.8" />
+              <text x="716" y="684" text-anchor="middle" fill="#FFCB30" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">S3 · PITCH</text>
+              <text x="716" y="704" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="11.5" font-weight="700">ES09MD</text>
+              <text x="716" y="721" text-anchor="middle" fill="#CBD5E1" font-family="JetBrains Mono, monospace" font-size="9.5">2,5 kg·cm</text>
+              <text x="716" y="736" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="9">15 g · 4:1</text>
+
+              <!-- Yaw -->
+              <rect x="774" y="662" width="96" height="86" rx="10" fill="#101B2E" stroke="#38BDF8" stroke-width="1.8" />
+              <text x="822" y="684" text-anchor="middle" fill="#FFCB30" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">S4 · YAW</text>
+              <text x="822" y="704" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="11.5" font-weight="700">ES09MD</text>
+              <text x="822" y="721" text-anchor="middle" fill="#CBD5E1" font-family="JetBrains Mono, monospace" font-size="9.5">2,5 kg·cm</text>
+              <text x="822" y="736" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="9">15 g · 4:1</text>
+
+              <!-- Roll -->
+              <rect x="880" y="662" width="96" height="86" rx="10" fill="#101B2E" stroke="#FFCB30" stroke-width="1.8" />
+              <text x="928" y="684" text-anchor="middle" fill="#FFCB30" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">S5 · ROLL</text>
+              <text x="928" y="704" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="11" font-weight="700">ES9052MD</text>
+              <text x="928" y="721" text-anchor="middle" fill="#CBD5E1" font-family="JetBrains Mono, monospace" font-size="9.5">1,1 kg·cm</text>
+              <text x="928" y="736" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="9">6 g · Aletas</text>
+            </g>
+
+            <!-- BLOCK: MicoAir MTF-01P (Lateral Bay) -->
+            <g class="schematic-block" data-nets="mtf">
+              <rect x="1058" y="492" width="228" height="176" rx="12" fill="#0D2227" stroke="#2DD4BF" stroke-width="2.2" />
+              <rect x="1058" y="492" width="228" height="30" rx="12" fill="#2DD4BF" fill-opacity="0.16" />
+              <text x="1172" y="512" text-anchor="middle" fill="#5EEAD4" font-family="Inter, sans-serif" font-size="13" font-weight="700">MicoAir MTF-01P</text>
+              <text x="1172" y="540" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="10.5">LiDAR Laser 808 nm (1,5°)</text>
+              <text x="1172" y="559" text-anchor="middle" fill="#CBD5E1" font-family="JetBrains Mono, monospace" font-size="10">0,02–12 m (8 m sol) · ±2 cm</text>
+              <text x="1172" y="582" text-anchor="middle" fill="#5EEAD4" font-family="JetBrains Mono, monospace" font-size="10.5">Optical Flow (42° · 100 Hz)</text>
+              <text x="1172" y="601" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="9.5">Trava deriva lateral sem GPS</text>
+              <rect x="1076" y="618" width="192" height="34" rx="6" fill="#0B1220" stroke="#2DD4BF" stroke-opacity="0.45" />
+              <text x="1172" y="633" text-anchor="middle" fill="#FFCB30" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">Montagem Lateral · 8 g</text>
+              <text x="1172" y="646" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="9">Fora do jato e das 3 pernas</text>
+            </g>
+
+            <!-- Altitude Fusion Mini Legend inside Lateral Bay -->
+            <rect x="1058" y="684" width="228" height="64" rx="10" fill="#0B1220" stroke="#2A3D5E" />
+            <text x="1172" y="702" text-anchor="middle" fill="#FFCB30" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">FUSÃO ALTITUDE (EKF3)</text>
+            <text x="1172" y="719" text-anchor="middle" fill="#5EEAD4" font-family="JetBrains Mono, monospace" font-size="9">0,2–8 m: MTF-01P (LiDAR + OF)</text>
+            <text x="1172" y="734" text-anchor="middle" fill="#CBD5E1" font-family="JetBrains Mono, monospace" font-size="9">&gt;8 m: Baro DPS310 + Dual IMU</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- LOWER GRID: VERIFIED PINOUT TABLE + ARDUPILOT PARAMETERS -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+
+        <!-- Verified Matek H743-SLIM V3 Pinout Table (7 cols) -->
+        <div class="xl:col-span-7 bg-navy-900 border border-navy-800 rounded-2xl overflow-hidden shadow-xl">
+          <div class="px-4 py-3 bg-navy-850 border-b border-navy-800 flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white">Tabela de Pinagem Verificada — Matek H743-SLIM V3</h3>
+              <p class="text-[11px] text-slate-400">Mapeamento oficial ArduPilot (`MatekH743`) com timers independentes e prioridade SiK 433 MHz</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">HWDEF VERIFICADO</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-navy-950/70 border-b border-navy-800 font-mono text-[10px] uppercase text-slate-400">
+                  <th class="py-2.5 px-3">Pinos na FC</th>
+                  <th class="py-2.5 px-3">Recurso ArduPilot</th>
+                  <th class="py-2.5 px-3">Periférico Ligado</th>
+                  <th class="py-2.5 px-3">Protocolo / Taxa</th>
+                  <th class="py-2.5 px-3">Cabo / Nota</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-navy-800/80 text-[11.5px]">
+                <tr class="hover:bg-navy-850/60">
+                  <td class="py-2.5 px-3 font-mono font-bold text-andorinha-power">Vbat, G</td>
+                  <td class="py-2.5 px-3 font-mono text-slate-300">BATT_MONITOR</td>
+                  <td class="py-2.5 px-3 font-medium text-white">Bateria CNHL 6S</td>
+                  <td class="py-2.5 px-3 font-mono text-slate-300">22,2 V (6S)</td>
+                  <td class="py-2.5 px-3 text-slate-400">20AWG (derivação XT60)</td>
+                </tr>
+                <tr class="hover:bg-navy-850/60">
+                  <td class="py-2.5 px-3 font-mono font-bold text-andorinha-signal">S1, G</td>
+                  <td class="py-2.5 px-3 font-mono text-slate-300">TIM3 · SERVO1</td>
+                  <td class="py-2.5 px-3 font-medium text-white">ESC Vortex F100</td>
+                  <td class="py-2.5 px-3 font-mono text-andorinha-signal">DShot600 Bi-Dir</td>
+                  <td class="py-2.5 px-3 text-slate-400">Long. B · devolve eRPM</td>
+                </tr>
+                <tr class="hover:bg-navy-850/60">
+                  <td class="py-2.5 px-3 font-mono font-bold text-andorinha-signal">RX8</td>
+                  <td class="py-2.5 px-3 font-mono text-slate-300">UART8 · SERIAL5</td>
+                  <td class="py-2.5 px-3 font-medium text-white">Vortex F100 (TLM)</td>
+                  <td class="py-2.5 px-3 font-mono text-andorinha-signal">ESC TLM · 115200</td>
+                  <td class="py-2.5 px-3 text-slate-400">Corrente (A) e temp. ESC</td>
+                </tr>
+                <tr class="hover:bg-navy-850/60">
+                  <td class="py-2.5 px-3 font-mono font-bold text-andorinha-gold">S3, S4, S5 + G</td>
+                  <td class="py-2.5 px-3 font-mono text-slate-300">TIM5 · SERVO3–5</td>
+                  <td class="py-2.5 px-3 font-medium text-white">2× ES09MD + ES9052MD</td>
+                  <td class="py-2.5 px-3 font-mono text-andorinha-gold">PWM 333 Hz</td>
+                  <td class="py-2.5 px-3 text-slate-400">Long. B · +6V vem do UBEC</td>
+                </tr>
+                <tr class="hover:bg-navy-850/60 bg-andorinha-rf/5">
+                  <td class="py-2.5 px-3 font-mono font-bold text-andorinha-rf">TX7, RX7, 5V, G</td>
+                  <td class="py-2.5 px-3 font-mono text-andorinha-rf">UART7 · SERIAL1 (TELEM1)</td>
+                  <td class="py-2.5 px-3 font-semibold text-white">SiK Radio V3 433 MHz</td>
+                  <td class="py-2.5 px-3 font-mono text-andorinha-rf">MAVLink2 · 57600</td>
+                  <td class="py-2.5 px-3 text-slate-300">Porta nativa TELEM1</td>
+                </tr>
+                <tr class="hover:bg-navy-850/60 bg-andorinha-uart/5">
+                  <td class="py-2.5 px-3 font-mono font-bold text-andorinha-uart">TX4, RX4, 5V, G</td>
+                  <td class="py-2.5 px-3 font-mono text-andorinha-uart">UART4 · SERIAL6</td>
+                  <td class="py-2.5 px-3 font-semibold text-white">MicoAir MTF-01P</td>
+                  <td class="py-2.5 px-3 font-mono text-andorinha-uart">MAVLink/Micolink · 115k</td>
+                  <td class="py-2.5 px-3 text-slate-300">LiDAR + OF a 100 Hz</td>
+                </tr>
+                <tr class="hover:bg-navy-850/60 text-slate-400">
+                  <td class="py-2.5 px-3 font-mono">TX2, RX2, 5V, G</td>
+                  <td class="py-2.5 px-3 font-mono">UART2 · SERIAL3 (GPS1)</td>
+                  <td class="py-2.5 px-3">Reserva — GPS M10</td>
+                  <td class="py-2.5 px-3 font-mono">UBLOX (Futuro)</td>
+                  <td class="py-2.5 px-3">Para voos &gt; 15 m</td>
+                </tr>
+                <tr class="hover:bg-navy-850/60 text-slate-400">
+                  <td class="py-2.5 px-3 font-mono">TX6, RX6, 5V, G</td>
+                  <td class="py-2.5 px-3 font-mono">UART6 · SERIAL7</td>
+                  <td class="py-2.5 px-3">Reserva — ELRS RC</td>
+                  <td class="py-2.5 px-3 font-mono">CRSF (Futuro)</td>
+                  <td class="py-2.5 px-3">Caso adicionem comando</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Essential ArduPilot Parameters + SiK Safety Protections (5 cols) -->
+        <div class="xl:col-span-5 bg-navy-900 border border-navy-800 rounded-2xl flex flex-col overflow-hidden shadow-xl">
+          <div class="px-4 py-3 bg-navy-850 border-b border-navy-800 flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-white">Parâmetros Essenciais ArduPilot</h3>
+              <p class="text-[11px] text-slate-400">Configuração base p/ MatekH743 + SiK 433 + AM32 + MTF-01P</p>
+            </div>
+            <button id="btn-copy-params" class="px-2.5 py-1.5 rounded-lg bg-andorinha-gold/15 hover:bg-andorinha-gold/25 border border-andorinha-gold/50 text-andorinha-gold text-[11px] font-mono font-semibold transition shrink-0">
+              Copiar .param
+            </button>
+          </div>
+
+          <div class="p-4 space-y-3 flex-1 flex flex-col justify-between">
+            <pre id="ardupilot-params-code" class="bg-navy-950 border border-navy-800 rounded-xl p-3 text-[11px] font-mono text-slate-200 overflow-x-auto leading-relaxed"># --- TELEMETRIA SiK 433 MHz (UART7 = SERIAL1 / TELEM1) ---
+SERIAL1_PROTOCOL = 2      # MAVLink2
+SERIAL1_BAUD     = 57     # 57600 bps
+
+# --- ESC VORTEX F100 AM32 (S1 TIM3 + RX8 UART8 = SERIAL5) ---
+SERIAL5_PROTOCOL = 16     # ESC Telemetry (AM32/BLHeli32)
+SERVO_BLH_MASK   = 1      # S1 em modo DShot
+SERVO_DSHOT_ESC  = 1      # BLHeli32 / AM32
+SERVO_DSHOT_RATE = 2      # DShot600
+SERVO_BLH_BDMASK = 1      # DShot Bi-Direcional (eRPM p/ Notch)
+
+# --- MICOAIR MTF-01P (UART4 = SERIAL6) ---
+SERIAL6_PROTOCOL = 2      # MAVLink2 (ou 45 p/ protocolo Micolink)
+SERIAL6_BAUD     = 115    # 115200 bps
+
+# --- SEGURANÇA SEM COMANDO RC (MODO SiK + GCS) ---
+BRD_SAFETY_DEFLT = 0      # Desativa safety switch físico na FC
+FS_GCS_ENABLE    = 1      # Ativa GCS Failsafe (aterragem controlada)
+FS_GCS_TIMEOUT   = 1.5    # Timeout de heartbeat SiK (segundos)</pre>
+
+            <!-- Mandatory SiK Safety Notice -->
+            <div class="p-3 rounded-xl bg-red-500/10 border border-red-500/40 space-y-1.5">
+              <div class="text-xs font-bold text-red-400 flex items-center gap-1.5">
+                <span>⚠</span> Mitigação Obrigatória de Segurança (Operação só com SiK)
+              </div>
+              <ul class="text-[11px] text-red-200/90 space-y-1 list-disc list-inside leading-relaxed">
+                <li><strong>Corte Autónomo na Matek (Lua / Crash Check):</strong> Desarmar imediatamente S1 se <code class="px-1 rounded bg-red-950 font-mono">|Pitch| &gt; 35°</code> ou <code class="px-1 rounded bg-red-950 font-mono">|Roll| &gt; 35°</code> durante <code class="px-1 rounded bg-red-950 font-mono">&gt; 0,2 s</code>.</li>
+                <li><strong>Atalho de Teclado no Portátil:</strong> Script <code class="px-1 rounded bg-red-950 font-mono">pymavlink</code> com a tecla <strong>Espaço</strong> a enviar <code class="px-1 rounded bg-red-950 font-mono">MAV_CMD_COMPONENT_ARM_DISARM (param2=21196)</code> sem usar menus/rato.</li>
+                <li><strong>Failsafe GCS (1,5 s):</strong> Em perda de sinal SiK no ar, saltar para descida controlada (não cortar EDF em altitude).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Feedback Box (No alert() used) -->
+  <div id="toast-box" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-xl bg-navy-850 border border-andorinha-gold text-andorinha-gold font-mono text-xs font-semibold shadow-2xl"></div>
+
+  <!-- ======================================================================= -->
+  <!-- MAIN JAVASCRIPT APPLICATION                                             -->
+  <!-- ======================================================================= -->
+  <script>
+    (function () {
+      'use strict';
+
+      // =======================================================================
+      // 1. ENGINEERING DATA MODEL — ANDORINHA VTVL (SiK 433 MHz, NO LEDs/BUZZER)
+      // =======================================================================
+      const GIMBAL_PIVOT_Y = 240; // mm
+      const T_CAT_KGF = 2.60;     // FMS 70mm V2 Pro static thrust @ 25V
+      const ETA_INST = 0.85;      // Installation efficiency (15% loss)
+      const V_CAT = 25.0;
+      const V_END_FLIGHT = 21.8;  // End of flight voltage under load
+
+      // 4 Structural Longerons at 45°, 135°, 225°, 315° (R = 55 mm -> D = 110 mm)
+      // Longarina A (315° / +X,-Z): 12AWG Power 6S
+      // Longarina B (135° / -X,+Z): Opposite side -> Signals PWM/DShot + SiK Air Module
+      const BODY_R = 55;
+      const ANG_LONG_A = (7 * Math.PI) / 4; // 315° (+X, -Z)
+      const ANG_LONG_B = (3 * Math.PI) / 4; // 135° (-X, +Z)
+      const ANG_LONG_C = Math.PI / 4;       // 45°  (+X, +Z)
+      const ANG_LONG_D = (5 * Math.PI) / 4; // 225° (-X, -Z)
+      const LONGERON_ANGLES = [ANG_LONG_A, ANG_LONG_C, ANG_LONG_B, ANG_LONG_D];
+
+      // 3 Landing Legs spaced 120° apart: 30°, 150°, 270° (-Z)
+      // Leaves +Z (90°) completely unobstructed for the MicoAir MTF-01P lateral sensor!
+      const LEG_ANGLES = [Math.PI / 6, (5 * Math.PI) / 6, (3 * Math.PI) / 2];
+      const FOOT_RADIUS = 235; // Footprint diameter = 470 mm (~450–500 mm)
+
+      // Exact Component Mass Budget (Sum Eletr.+Prop. = 664 g | Trem = 175 g | Estr.+Gimbal = 361 g | Total = 1200 g)
+      const componentsData = [
+        {
+          id: 'battery',
+          shortLabel: 'Bateria 6S 1500mAh',
+          name: 'CNHL Black Series V2.0 6S 1500mAh 130C (XT60)',
+          category: 'elec',
+          mass: 251,
+          price: '50 € (pack de 2)',
+          y: 710,
+          colorHex: '#E8743B',
+          pinout: 'XT60 → 12AWG (Long. A) → Vortex F100 · Derivação 20AWG → Matek Vbat/G + UBEC 6S',
+          justification: 'Descarga 130C garante menor resistência interna (~20 mΩ) e menor queda de tensão sob carga (~68 A), cumprindo ~114 s de hover (25% reserva). Posição ajustável (550–860 mm) para otimizar CG e L_TVC.'
+        },
+        {
+          id: 'fc',
+          shortLabel: 'Matek H743-SLIM V3',
+          name: 'Controlador de Voo Matek H743-SLIM V3 + microSD',
+          category: 'elec',
+          mass: 12,
+          price: '60–80 € (+ <15 € SD)',
+          y: 570,
+          colorHex: '#FFCB30',
+          pinout: 'Vbat/G (6S) · TIM3 S1 + UART8 RX8 · TIM5 S3–S5 · UART7 (SiK) · UART4 (MTF-01P)',
+          justification: 'STM32H743 (480 MHz, 2 MB) com Dual IMU (ICM-42688-P + ICM-42605), barómetro DPS310 e Blackbox microSD na mesma placa de 12 g montada no CG sobre grommets de silicone — elimina cabos SPI e suporta ArduPilot/Lua/C++ ou bare-metal.'
+        },
+        {
+          id: 'sik',
+          shortLabel: 'SiK Radio V3 433MHz',
+          name: 'SiK Telemetry Radio V3 — 433 MHz (Módulo Ar + Antena 170 mm)',
+          category: 'elec',
+          mass: 18,
+          price: '60 € (par ar + USB)',
+          y: 620,
+          colorHex: '#A78BFA',
+          pinout: 'UART7 (SERIAL1 / TELEM1 nativo): TX7, RX7, 5V, G · MAVLink2 a 57600 bps',
+          justification: 'Link Plug & Play legal na UE (433 MHz, 100 mW, >1 km) para telemetria a 2–5 Hz e disparo de etapas via portátil (Mission Planner / pymavlink). Montado na Longarina B (oposta aos cabos 12AWG) com antena monopolo vertical de 170 mm.'
+        },
+        {
+          id: 'lidar',
+          shortLabel: 'MicoAir MTF-01P',
+          name: 'MicoAir MTF-01P (LiDAR Laser 808 nm + Optical Flow)',
+          category: 'elec',
+          mass: 8,
+          price: '32 €',
+          y: 350,
+          colorHex: '#2DD4BF',
+          pinout: 'UART4 (SERIAL6): TX4, RX4, 5V, G · MAVLink / Micolink a 115200 bps (100 Hz)',
+          justification: 'Laser 1,5° (±2 cm até ~8 m ao sol) indispensável para o flare até aos 200 mm de clearance, somado a Optical Flow (42°) que trava deriva lateral sem GPS nem magnetómetro. Consola lateral a 90° mantém pernas e jato fora do cone.'
+        },
+        {
+          id: 'esc',
+          shortLabel: 'Vortex F100 + Caps',
+          name: 'ESC OddityRC Vortex F100 (100 A AM32) + 2× Caps 35V 1500µF',
+          category: 'elec',
+          mass: 26,
+          price: '37 €',
+          y: 285,
+          colorHex: '#E8743B',
+          pinout: 'TIM3 S1 (DShot600 Bi-Dir) + UART8 RX8 (ESC TLM 115200) · 3× 14AWG → EDF',
+          justification: 'Firmware AM32 32-bit com resposta instantânea ao degrau e travagem ativa (active freewheeling) para a malha de altitude, telemetria eRPM/corrente e 50 g mais leve que ESC de avião. Montado no fluxo de admissão da EDF.'
+        },
+        {
+          id: 'ubec',
+          shortLabel: 'Hobbywing UBEC 5A',
+          name: 'Hobbywing UBEC 5A (2–6S, saída fixa em 6,0 V)',
+          category: 'elec',
+          mass: 15,
+          price: '15 €',
+          y: 280,
+          colorHex: '#FFCB30',
+          pinout: 'Entrada 20AWG 6S → Saída +6,0 V / GND EXCLUSIVAMENTE para o barramento dos 3 servos',
+          warning: 'CRÍTICO: Nunca ligar o +6,0 V do UBEC à Matek H743-SLIM V3! Apenas G_ref liga os sinais PWM.',
+          justification: 'Blindagem anti-EMI, 5 A contínuos / 7,5 A de pico vs. ~3,6 A no pior caso de bloqueio simultâneo dos 3 servos. Garante alimentação limpa e impede reinícios (brownout) na lógica.'
+        },
+        {
+          id: 'edf',
+          shortLabel: 'EDF FMS 70mm 6S',
+          name: 'EDF FMS 70mm 12 Pás 6S V2 Pro (Motor 3060-1900KV)',
+          category: 'elec',
+          mass: 250,
+          price: '65 €',
+          y: 240,
+          colorHex: '#38BDF8',
+          pinout: 'Acionada pelo Vortex F100 via 3 fios 14AWG (solda direta com laço de folga)',
+          justification: 'Empuxo estático 2,60–2,70 kgf a 25 V (~68 A WOT), assegurando TWR_fim ≥ 1,40 a 21,8 V (η=0,85, m=1,2 kg). Balanceamento dinâmico de fábrica crucial para minimizar ruído na Dual IMU.'
+        },
+        {
+          id: 'servos_tvc',
+          shortLabel: '2× EMAX ES09MD',
+          name: '2× Servos Gimbal Pitch & Yaw — EMAX ES09MD (Dual Bearing)',
+          category: 'elec',
+          mass: 30,
+          price: '30 € (15 € cada)',
+          y: 245,
+          colorHex: '#38BDF8',
+          pinout: 'TIM5: S3 (Pitch) e S4 (Yaw) a PWM 333 Hz + G_ref · Potência +6,0 V do UBEC',
+          justification: '15 g cada (30 g par). Entrega 2,5 kgf·cm e 0,10 s/60° a 6,0 V (acima do mínimo de 2,0 kgf·cm calculado para precessão giroscópica + inércia com redução mecânica 4:1). Duplo rolamento reduz folgas radiais.'
+        },
+        {
+          id: 'servo_roll',
+          shortLabel: 'EMAX ES9052MD (Roll)',
+          name: '1× Micro-Servo Aletas Roll — EMAX ES9052MD',
+          category: 'elec',
+          mass: 6,
+          price: '17 €',
+          y: 215,
+          colorHex: '#FACC15',
+          pinout: 'TIM5: S5 (Roll) a PWM 333 Hz + G_ref · Potência +6,0 V do UBEC',
+          justification: 'Digital com engrenagens metálicas, 1,1 kgf·cm @ 6 V (acima de ≥1,0 kgf·cm com eixo das aletas a 25–30% da corda) e apenas 6 g — inércia mínima sobre a carcaça móvel da gimbal.'
+        },
+        {
+          id: 'wiring',
+          shortLabel: 'Cablagem & Caps',
+          name: 'Cablagem Anti-EMI (12/20/26AWG) + 2× Caps 1500µF + Conectores',
+          category: 'elec',
+          mass: 48,
+          price: '20 € (margem avulso)',
+          y: 440,
+          colorHex: '#E8743B',
+          pinout: 'Longarina A: 12AWG entrançado | Longarina B: Feixe 26AWG DShot/PWM/UART',
+          justification: 'Inclui extensão 12AWG entrançada (cancela campo magnético dos 68 A), XT60, cabos de sinal, fichas JR/JST-GH, 2 condensadores Low-ESR soldados no ESC e rótulas M2 sem folga.'
+        },
+        {
+          id: 'legs',
+          shortLabel: 'Trem RC4WD + Carbono',
+          name: '3 Pernas a 45° — Amortecedores RC4WD 90 mm + Tubos Carbono + TPU',
+          category: 'mech',
+          mass: 175,
+          price: '220 € (conj. trem)',
+          y: 125,
+          colorHex: '#EAB308',
+          pinout: 'Mecânico — 3 pernas a 120° (30°, 150°, 270°), footprint ~470 mm',
+          justification: 'Amortecedores RC4WD Old Man Emu Nitrocharger Sport 90 mm (amarelos), tubos de carbono principais de 10 mm, escoras inferiores de 6 mm e pés articulados em TPU gyroid. Absorve 0,65 J a 1,0 m/s sem ressalto.'
+        },
+        {
+          id: 'structure',
+          shortLabel: 'Estrutura Aberta (4 Long.)',
+          name: 'Estrutura Aberta Treliçada (4 Longarinas + 4 Anéis + Contraventamento)',
+          category: 'mech',
+          mass: 271,
+          price: 'Incluído mecânica',
+          y: 540,
+          colorHex: '#94A3B8',
+          pinout: 'H = 1000 mm · D = 110 mm (H/D = 9,09) · Anéis: 200, 480, 740, 990 mm',
+          justification: '4 longarinas verticais em carbono com anéis estruturais e reforço diagonal em X na baía central. Junto com a gimbal (90 g), ocupa o saldo de 361 g face ao alvo de 1200 g (+100 g de contingência até 1300 g).'
+        },
+        {
+          id: 'gimbal_mech',
+          shortLabel: 'Gimbal 2 Eixos + Aletas',
+          name: 'Mecanismo Gimbal TVC (Pitch/Yaw) + 2 Aletas Internas de Roll',
+          category: 'mech',
+          mass: 90,
+          price: 'Incluído mecânica',
+          y: 235,
+          colorHex: '#CBD5E1',
+          pinout: 'Pivô Y = 240 mm · ±5° nominal (±10° mecânico) · Redução 4:1 c/ ball links M2',
+          justification: 'Anel externo de Yaw e anel interno de Pitch em rolamentos miniatura, com 2 aletas internas na saída do bocal (Y = 208 mm) para compensar o contra-torque da EDF.'
+        }
+      ];
+
+      // Runtime State
+      const state = {
+        activeMainTab: '3d', // '3d' | '2d'
+        selectedId: 'fc',
+        batteryY: 710,
+        pitchDeg: 0,
+        yawDeg: 0,
+        rollDeg: 0,
+        animateRotor: true,
+        showLabels: true,
+        cgY: 431,
+        activeNetFilter: 'all',
+        svgZoom: 1
+      };
+
+      // Three.js References
+      let scene, camera, renderer, container, controls;
+      const selectableMeshes = [];
+      const componentGroups = {};
+      const labelAnchors = {};
+      const labelElements = {};
+      let cgLabelEl, ltvcLabelEl;
+
+      let structureGroup, legsGroup, gimbalMechGroup;
+      let powerWireGroup, dynamicBatWireGroup, servoPowerWireGroup, signalWireGroup, uartWireGroup;
+      let lidarConeGroup, cgMarkerGroup;
+      let gimbalYawRingPivot, gimbalPitchPivot, edfRotorMesh, rollVane1, rollVane2;
+      let servoPitchHorn, servoYawHorn, servoRollHorn, pitchPushrod, yawPushrod;
+      let batteryGroup, cgSphereGroup, cgArmLine, cgArmTopCap, cgArmBotCap;
+      let highlightBox = null;
+
+      // =======================================================================
+      // 2. SMOOTH ORBIT / PAN / ZOOM CAMERA CONTROLLER (MOUSE + TOUCH)
+      // =======================================================================
+      class SmoothOrbitController {
+        constructor(cam, domEl) {
+          this.camera = cam;
+          this.domEl = domEl;
+          this.target = new THREE.Vector3(0, 450, 0);
+          this.desiredTarget = this.target.clone();
+          this.spherical = new THREE.Spherical(1420, Math.PI * 0.43, Math.PI * 0.24);
+          this.desiredSpherical = this.spherical.clone();
+          this.damping = 0.12;
+          this.minR = 170;
+          this.maxR = 2900;
+
+          this.dragging = false;
+          this.mode = 'orbit';
+          this.prevX = 0;
+          this.prevY = 0;
+          this.downX = 0;
+          this.downY = 0;
+          this.moved = false;
+          this.touches = new Map();
+          this.prevPinch = 0;
+          this.prevMid = { x: 0, y: 0 };
+
+          this._bind();
+          this.update(true);
+        }
+
+        setView(r, phi, theta, targetY) {
+          this.desiredSpherical.set(r, phi, theta);
+          this.desiredTarget.set(0, targetY, 0);
+        }
+
+        focusY(y, r = 380) {
+          this.desiredTarget.set(0, y, 0);
+          this.desiredSpherical.radius = Math.max(this.minR, Math.min(this.maxR, r));
+        }
+
+        _bind() {
+          const el = this.domEl;
+          el.addEventListener('contextmenu', (e) => e.preventDefault());
+
+          el.addEventListener('mousedown', (e) => {
+            this.dragging = true;
+            this.moved = false;
+            this.downX = this.prevX = e.clientX;
+            this.downY = this.prevY = e.clientY;
+            this.mode = (e.button === 2 || e.button === 1 || e.shiftKey) ? 'pan' : 'orbit';
+          });
+
+          window.addEventListener('mousemove', (e) => {
+            if (!this.dragging) return;
+            const dx = e.clientX - this.prevX;
+            const dy = e.clientY - this.prevY;
+            if (Math.hypot(e.clientX - this.downX, e.clientY - this.downY) > 4) this.moved = true;
+            this.prevX = e.clientX;
+            this.prevY = e.clientY;
+            if (this.mode === 'orbit') {
+              this.desiredSpherical.theta -= dx * 0.0065;
+              this.desiredSpherical.phi = Math.max(0.05, Math.min(Math.PI * 0.495, this.desiredSpherical.phi - dy * 0.0065));
+            } else {
+              this._pan(dx, dy);
+            }
+          });
+
+          window.addEventListener('mouseup', (e) => {
+            if (this.dragging && !this.moved && e.target === el) {
+              handleCanvasPick(e.clientX, e.clientY);
+            }
+            this.dragging = false;
+          });
+
+          el.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const factor = e.deltaY > 0 ? 1.09 : 0.91;
+            this.desiredSpherical.radius = Math.max(this.minR, Math.min(this.maxR, this.desiredSpherical.radius * factor));
+          }, { passive: false });
+
+          // Touch events
+          el.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            for (const t of e.changedTouches) this.touches.set(t.identifier, { x: t.clientX, y: t.clientY });
+            if (this.touches.size === 1) {
+              const t = e.touches[0];
+              this.downX = this.prevX = t.clientX;
+              this.downY = this.prevY = t.clientY;
+              this.moved = false;
+            } else if (this.touches.size === 2) {
+              const a = Array.from(this.touches.values());
+              this.prevPinch = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+              this.prevMid = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 };
+              this.moved = true;
+            }
+          }, { passive: false });
+
+          el.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (const t of e.changedTouches) {
+              if (this.touches.has(t.identifier)) this.touches.set(t.identifier, { x: t.clientX, y: t.clientY });
+            }
+            if (this.touches.size === 1) {
+              const t = e.touches[0];
+              const dx = t.clientX - this.prevX;
+              const dy = t.clientY - this.prevY;
+              if (Math.hypot(t.clientX - this.downX, t.clientY - this.downY) > 6) this.moved = true;
+              this.prevX = t.clientX;
+              this.prevY = t.clientY;
+              this.desiredSpherical.theta -= dx * 0.008;
+              this.desiredSpherical.phi = Math.max(0.05, Math.min(Math.PI * 0.495, this.desiredSpherical.phi - dy * 0.008));
+            } else if (this.touches.size === 2) {
+              const a = Array.from(this.touches.values());
+              const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+              const mid = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 };
+              if (this.prevPinch > 0) {
+                this.desiredSpherical.radius = Math.max(this.minR, Math.min(this.maxR, this.desiredSpherical.radius * (this.prevPinch / d)));
+              }
+              this._pan(mid.x - this.prevMid.x, mid.y - this.prevMid.y);
+              this.prevPinch = d;
+              this.prevMid = mid;
+            }
+          }, { passive: false });
+
+          el.addEventListener('touchend', (e) => {
+            if (this.touches.size === 1 && !this.moved && e.changedTouches.length === 1) {
+              handleCanvasPick(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+            }
+            for (const t of e.changedTouches) this.touches.delete(t.identifier);
+            if (this.touches.size === 1) {
+              const rem = Array.from(this.touches.values())[0];
+              this.prevX = rem.x;
+              this.prevY = rem.y;
+            }
+          });
+        }
+
+        _pan(dx, dy) {
+          const speed = this.desiredSpherical.radius * 0.0014;
+          const right = new THREE.Vector3();
+          const up = new THREE.Vector3();
+          this.camera.matrix.extractBasis(right, up, new THREE.Vector3());
+          this.desiredTarget.addScaledVector(right, -dx * speed);
+          this.desiredTarget.addScaledVector(up, dy * speed);
+          this.desiredTarget.y = Math.max(0, Math.min(1050, this.desiredTarget.y));
+        }
+
+        update(instant = false) {
+          const k = instant ? 1 : this.damping;
+          this.target.lerp(this.desiredTarget, k);
+          this.spherical.radius += (this.desiredSpherical.radius - this.spherical.radius) * k;
+          this.spherical.phi += (this.desiredSpherical.phi - this.spherical.phi) * k;
+          this.spherical.theta += (this.desiredSpherical.theta - this.spherical.theta) * k;
+          const off = new THREE.Vector3().setFromSpherical(this.spherical);
+          this.camera.position.copy(this.target).add(off);
+          this.camera.lookAt(this.target);
+        }
+      }
+
+      // =======================================================================
+      // 3. 3D GEOMETRY HELPERS
+      // =======================================================================
+      function tagSelectable(obj, compId) {
+        obj.traverse((c) => {
+          if (c.isMesh) {
+            c.userData.compId = compId;
+            selectableMeshes.push(c);
+          }
+        });
+      }
+
+      function makeStrut(p1, p2, r, mat) {
+        const dir = new THREE.Vector3().subVectors(p2, p1);
+        const len = dir.length();
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12), mat);
+        mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        return mesh;
+      }
+
+      function makeTube(pts, r, mat, segs = 32) {
+        const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.16);
+        return new THREE.Mesh(new THREE.TubeGeometry(curve, segs, r, 8, false), mat);
+      }
+
+      function makeSprite(text, color = '#94A3B8', bg = null, size = 22) {
+        const cv = document.createElement('canvas');
+        const ctx = cv.getContext('2d');
+        ctx.font = `600 ${size}px "JetBrains Mono", monospace`;
+        const w = Math.ceil(ctx.measureText(text).width) + 22;
+        const h = size + 16;
+        cv.width = w;
+        cv.height = h;
+        if (bg) {
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.roundRect(2, 2, w - 4, h - 4, 6);
+          ctx.fill();
+        }
+        ctx.font = `600 ${size}px "JetBrains Mono", monospace`;
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, w / 2, h / 2 + 1);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.minFilter = THREE.LinearFilter;
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+        sp.scale.set(w * 0.46, h * 0.46, 1);
+        return sp;
+      }
+
+      // =======================================================================
+      // 4. BUILD ANDORINHA 3D MODEL (1 UNIT = 1 MM)
+      // =======================================================================
+      function buildRocket3D() {
+        const matCarbon = new THREE.MeshStandardMaterial({ color: 0x202c3d, roughness: 0.42, metalness: 0.35 });
+        const matRing = new THREE.MeshStandardMaterial({ color: 0x1a2538, roughness: 0.48, metalness: 0.32 });
+        const matBrace = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.25 });
+        const matAlum = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.8 });
+        const matChrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.14, metalness: 0.92 });
+        const matDark = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.42, metalness: 0.5 });
+        const matRC4WDYellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.22 });
+        const matGold = new THREE.MeshStandardMaterial({ color: 0xffcb30, roughness: 0.25, metalness: 0.82 });
+        const matPowerOrange = new THREE.MeshStandardMaterial({ color: 0xe8743b, roughness: 0.38, metalness: 0.15 });
+        const matPCB = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.45, metalness: 0.2 });
+        const matServoBlue = new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.42, metalness: 0.22 });
+        const matTeal = new THREE.MeshStandardMaterial({ color: 0x2dd4bf, roughness: 0.38, metalness: 0.25 });
+        const matPurple = new THREE.MeshStandardMaterial({ color: 0x7c3aed, roughness: 0.38, metalness: 0.35 });
+        const matTPU = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.05 });
+
+        // --- A. CAD ENVIRONMENT (Ground Grid, Footprint Circles, Height Ruler) ---
+        const env = new THREE.Group();
+        scene.add(env);
+
+        env.add(new THREE.GridHelper(1000, 20, 0x253754, 0x131f33));
+        const floor = new THREE.Mesh(
+          new THREE.CircleGeometry(520, 64),
+          new THREE.MeshBasicMaterial({ color: 0x0c1424, transparent: true, opacity: 0.55 })
+        );
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = -0.6;
+        env.add(floor);
+
+        function addRefRing(r, hex, label, ang) {
+          const pts = [];
+          for (let i = 0; i <= 96; i++) {
+            const a = (i / 96) * Math.PI * 2;
+            pts.push(new THREE.Vector3(Math.cos(a) * r, 0.9, Math.sin(a) * r));
+          }
+          env.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: hex })));
+          const sp = makeSprite(label, '#' + hex.toString(16).padStart(6, '0'), 'rgba(11,18,32,0.82)', 20);
+          sp.position.set(Math.cos(ang) * (r + 36), 8, Math.sin(ang) * (r + 36));
+          env.add(sp);
+        }
+        addRefRing(BODY_R, 0x38bdf8, 'D=110mm', -Math.PI * 0.2);
+        addRefRing(FOOT_RADIUS, 0xffcb30, 'Footprint Ø470mm', -Math.PI * 0.08);
+
+        // Height Ruler (0–1000 mm)
+        const rX = -325;
+        env.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(rX, 0, 0), new THREE.Vector3(rX, 1000, 0)]),
+          new THREE.LineBasicMaterial({ color: 0x334155 })
+        ));
+        for (let h = 0; h <= 1000; h += 50) {
+          const major = h % 100 === 0;
+          const hl = (h === 200 || h === 1000);
+          env.add(new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(rX, h, 0), new THREE.Vector3(rX + (major ? 18 : 9), h, 0)]),
+            new THREE.LineBasicMaterial({ color: hl ? 0xffcb30 : (major ? 0x64748b : 0x263858) })
+          ));
+          if (major) {
+            const txt = h === 200 ? '200mm (EDF)' : (h === 1000 ? '1000mm (H)' : `${h}mm`);
+            const sp = makeSprite(txt, hl ? '#FFCB30' : '#64748B', null, 20);
+            sp.position.set(rX - 46, h, 0);
+            env.add(sp);
+          }
+        }
+
+        // --- B. OPEN TRUSS FUSELAGE (4 Longerons + 4 Rings + Center Bay X-Bracing) ---
+        structureGroup = new THREE.Group();
+        scene.add(structureGroup);
+        componentGroups['structure'] = structureGroup;
+
+        LONGERON_ANGLES.forEach((ang, idx) => {
+          const lx = Math.cos(ang) * BODY_R;
+          const lz = Math.sin(ang) * BODY_R;
+          structureGroup.add(makeStrut(new THREE.Vector3(lx, 200, lz), new THREE.Vector3(lx, 995, lz), 4.0, matCarbon));
+
+          // Color marker collars showing Longarina A (Power) vs Longarina B (Signals)
+          if (idx === 0 || idx === 2) {
+            const collar = new THREE.Mesh(
+              new THREE.CylinderGeometry(5.5, 5.5, 16, 12),
+              new THREE.MeshStandardMaterial({ color: idx === 0 ? 0xe8743b : 0x38bdf8, roughness: 0.35 })
+            );
+            collar.position.set(lx, 430, lz);
+            structureGroup.add(collar);
+          }
+        });
+
+        // 4 Horizontal Structural Rings at Y = 200, 480, 740, 990 mm
+        const ringShape = new THREE.Shape();
+        ringShape.absarc(0, 0, 59, 0, Math.PI * 2, false);
+        const hole = new THREE.Path();
+        hole.absarc(0, 0, 47, 0, Math.PI * 2, true);
+        ringShape.holes.push(hole);
+        const ringGeo = new THREE.ExtrudeGeometry(ringShape, { depth: 8, bevelEnabled: true, bevelThickness: 0.8, bevelSize: 0.8, bevelSegments: 2 });
+        ringGeo.rotateX(Math.PI / 2);
+
+        [200, 480, 740, 990].forEach((ry) => {
+          const ring = new THREE.Mesh(ringGeo, matRing);
+          ring.position.y = ry + 4;
+          structureGroup.add(ring);
+        });
+
+        // Lower propulsion shroud skirt around Y = 200..275 (subtle semi-open collar matching Andorinha sketch)
+        const baseBand = new THREE.Mesh(
+          new THREE.CylinderGeometry(56, 56, 48, 32, 1, true),
+          new THREE.MeshStandardMaterial({ color: 0x162238, transparent: true, opacity: 0.32, side: THREE.DoubleSide })
+        );
+        baseBand.position.y = 224;
+        structureGroup.add(baseBand);
+
+        // Diagonal X-bracing in the center bay (Y = 480 to 740 mm) across all 4 faces
+        for (let i = 0; i < 4; i++) {
+          const a1 = LONGERON_ANGLES[i];
+          const a2 = LONGERON_ANGLES[(i + 1) % 4];
+          const p1Bot = new THREE.Vector3(Math.cos(a1) * BODY_R, 484, Math.sin(a1) * BODY_R);
+          const p2Bot = new THREE.Vector3(Math.cos(a2) * BODY_R, 484, Math.sin(a2) * BODY_R);
+          const p1Top = new THREE.Vector3(Math.cos(a1) * BODY_R, 736, Math.sin(a1) * BODY_R);
+          const p2Top = new THREE.Vector3(Math.cos(a2) * BODY_R, 736, Math.sin(a2) * BODY_R);
+          structureGroup.add(makeStrut(p1Bot, p2Top, 1.8, matBrace));
+          structureGroup.add(makeStrut(p2Bot, p1Top, 1.8, matBrace));
+        }
+
+        // Central Avionics Platform at Y = 564 mm (supporting Matek H743)
+        const fcTray = new THREE.Mesh(new THREE.BoxGeometry(50, 2.5, 50), matRing);
+        fcTray.position.set(0, 563, 0);
+        structureGroup.add(fcTray);
+        LONGERON_ANGLES.forEach((ang) => {
+          structureGroup.add(makeStrut(
+            new THREE.Vector3(0, 563, 0),
+            new THREE.Vector3(Math.cos(ang) * BODY_R, 563, Math.sin(ang) * BODY_R),
+            2.0,
+            matCarbon
+          ));
+        });
+
+        tagSelectable(structureGroup, 'structure');
+        labelAnchors['structure'] = { obj: structureGroup, offset: new THREE.Vector3(-62, 870, 0) };
+
+        // --- C. 3 LANDING LEGS (120° APART, 45° INCLINED, RC4WD YELLOW 90mm SHOCKS) ---
+        legsGroup = new THREE.Group();
+        scene.add(legsGroup);
+        componentGroups['legs'] = legsGroup;
+
+        LEG_ANGLES.forEach((ang) => {
+          const c = Math.cos(ang);
+          const s = Math.sin(ang);
+
+          // Upper hinge mount on fuselage at Y = 235 mm -> foot at R = 235 mm, Y = 8 mm (~45° inclination!)
+          const pUpperMount = new THREE.Vector3(c * 58, 250, s * 58);
+          const pLowerMount = new THREE.Vector3(c * 58, 198, s * 58);
+          const pFoot = new THREE.Vector3(c * FOOT_RADIUS, 10, s * FOOT_RADIUS);
+
+          // Main leg direction vector (~298 mm total length at ~44°)
+          // Upper 90 mm = RC4WD Old Man Emu Yellow Shock Absorber
+          const legDir = new THREE.Vector3().subVectors(pFoot, pUpperMount);
+          const legLen = legDir.length();
+          const pShockEnd = pUpperMount.clone().addScaledVector(legDir.clone().normalize(), 94);
+          const pShockMid = pUpperMount.clone().addScaledVector(legDir.clone().normalize(), 56);
+
+          // RC4WD Yellow Cylinder Body (56 mm) + Chrome Piston Rod (38 mm)
+          legsGroup.add(makeStrut(pUpperMount, pShockMid, 6.2, matRC4WDYellow));
+          legsGroup.add(makeStrut(pShockMid, pShockEnd, 2.5, matChrome));
+          // End collar/boot
+          const collar = new THREE.Mesh(new THREE.SphereGeometry(5.5, 10, 10), matAlum);
+          collar.position.copy(pShockEnd);
+          legsGroup.add(collar);
+
+          // Carbon Main Leg Tube (10 mm OD -> radius 5.0 mm) from shock end to footpad
+          legsGroup.add(makeStrut(pShockEnd, pFoot, 5.0, matCarbon));
+
+          // Diagonal Lower Carbon Strut (6 mm OD -> radius 3.0 mm) from base ring Y=198 to footpad joint
+          const pStrutTarget = pFoot.clone().add(new THREE.Vector3(-c * 14, 14, -s * 14));
+          legsGroup.add(makeStrut(pLowerMount, pStrutTarget, 3.0, matCarbon));
+
+          // Mounting clevises on fuselage
+          [pUpperMount, pLowerMount].forEach((pt) => {
+            const clevis = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 10, 12), matAlum);
+            clevis.position.copy(pt);
+            clevis.rotation.y = -ang;
+            clevis.rotation.z = Math.PI / 2;
+            legsGroup.add(clevis);
+          });
+
+          // Articulated TPU Footpad at Y = 0
+          const ankle = new THREE.Mesh(new THREE.SphereGeometry(7, 12, 12), matAlum);
+          ankle.position.copy(pFoot);
+          legsGroup.add(ankle);
+
+          const padBase = new THREE.Mesh(new THREE.CylinderGeometry(20, 24, 8, 20), matTPU);
+          padBase.position.set(c * FOOT_RADIUS, 4, s * FOOT_RADIUS);
+          legsGroup.add(padBase);
+
+          const padAccent = new THREE.Mesh(new THREE.CylinderGeometry(16, 17, 3, 20), matRC4WDYellow);
+          padAccent.position.set(c * FOOT_RADIUS, 8.5, s * FOOT_RADIUS);
+          legsGroup.add(padAccent);
+        });
+
+        tagSelectable(legsGroup, 'legs');
+        labelAnchors['legs'] = { obj: legsGroup, offset: new THREE.Vector3(165, 120, 95) };
+
+        // --- D. GIMBAL MECHANISM (Outer Yaw Ring + Inner Pitch Ring), EDF 70mm & ROLL VANES ---
+        gimbalMechGroup = new THREE.Group();
+        gimbalMechGroup.position.set(0, GIMBAL_PIVOT_Y, 0);
+        scene.add(gimbalMechGroup);
+        componentGroups['gimbal_mech'] = gimbalMechGroup;
+
+        // Outer Gimbal Ring (Yaw around Z axis)
+        gimbalYawRingPivot = new THREE.Group();
+        gimbalMechGroup.add(gimbalYawRingPivot);
+
+        const outerRing = new THREE.Mesh(new THREE.TorusGeometry(45.5, 3.0, 12, 40), matAlum);
+        outerRing.rotation.x = Math.PI / 2;
+        gimbalYawRingPivot.add(outerRing);
+
+        [-48, 48].forEach((pz) => {
+          const pin = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 12, 10), matChrome);
+          pin.rotation.x = Math.PI / 2;
+          pin.position.set(0, 0, pz);
+          gimbalYawRingPivot.add(pin);
+        });
+
+        // Inner Gimbal Ring (Pitch around X axis) — holds EDF + Roll Vanes + ES9052MD Roll Servo
+        gimbalPitchPivot = new THREE.Group();
+        gimbalYawRingPivot.add(gimbalPitchPivot);
+
+        const innerRing = new THREE.Mesh(new THREE.TorusGeometry(40.5, 2.6, 12, 40), matGold);
+        innerRing.rotation.x = Math.PI / 2;
+        gimbalPitchPivot.add(innerRing);
+
+        [-43, 43].forEach((px) => {
+          const pin = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 10, 10), matChrome);
+          pin.rotation.z = Math.PI / 2;
+          pin.position.set(px, 0, 0);
+          gimbalPitchPivot.add(pin);
+        });
+
+        // 2 Internal Roll Vanes inside nozzle exit (Y = 208 mm -> local Y = -32 mm)
+        const vaneShaft = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 72, 10), matChrome);
+        vaneShaft.rotation.z = Math.PI / 2;
+        vaneShaft.position.set(0, -32, 0);
+        gimbalPitchPivot.add(vaneShaft);
+
+        const vaneGeo = new THREE.BoxGeometry(27, 18, 2.2);
+        rollVane1 = new THREE.Group();
+        rollVane1.position.set(-18, -32, 0);
+        rollVane1.add(new THREE.Mesh(vaneGeo, matGold));
+        gimbalPitchPivot.add(rollVane1);
+
+        rollVane2 = new THREE.Group();
+        rollVane2.position.set(18, -32, 0);
+        rollVane2.add(new THREE.Mesh(vaneGeo, matGold));
+        gimbalPitchPivot.add(rollVane2);
+
+        tagSelectable(gimbalMechGroup, 'gimbal_mech');
+        labelAnchors['gimbal_mech'] = { obj: gimbalMechGroup, offset: new THREE.Vector3(-60, -2, -40) };
+
+        // --- FMS 70mm 12-Blade 6S V2 Pro EDF (local Y = -40..+40 -> world Y = 200..280 mm) ---
+        const edfGroup = new THREE.Group();
+        gimbalPitchPivot.add(edfGroup);
+        componentGroups['edf'] = edfGroup;
+
+        const shroudMat = new THREE.MeshStandardMaterial({ color: 0x151e30, roughness: 0.35, metalness: 0.45, side: THREE.DoubleSide });
+        edfGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(37, 35.5, 80, 36, 1, true), shroudMat));
+        edfGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(35.2, 33.8, 80, 36, 1, true), matDark));
+
+        // Flared Intake Lip at Y = 280 mm
+        const lip = new THREE.Mesh(new THREE.TorusGeometry(37.5, 4.2, 14, 36), matAlum);
+        lip.rotation.x = Math.PI / 2;
+        lip.position.y = 40;
+        edfGroup.add(lip);
+
+        // Nozzle Exit Ring at Y = 200 mm
+        const exitRing = new THREE.Mesh(new THREE.TorusGeometry(35.5, 1.8, 10, 36), new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3, metalness: 0.6 }));
+        exitRing.rotation.x = Math.PI / 2;
+        exitRing.position.y = -40;
+        edfGroup.add(exitRing);
+
+        // Brushless 3060-1900KV Motor Pod
+        const motorBody = new THREE.Mesh(new THREE.CylinderGeometry(15, 14, 48, 20), matAlum);
+        motorBody.position.y = -2;
+        edfGroup.add(motorBody);
+        const tailCone = new THREE.Mesh(new THREE.ConeGeometry(14, 22, 20), matDark);
+        tailCone.rotation.x = Math.PI;
+        tailCone.position.y = -36;
+        edfGroup.add(tailCone);
+
+        // 12-Blade Rotor
+        edfRotorMesh = new THREE.Group();
+        edfRotorMesh.position.y = 24;
+        edfGroup.add(edfRotorMesh);
+        const spinner = new THREE.Mesh(new THREE.ConeGeometry(14.5, 18, 20), matChrome);
+        spinner.position.y = 9;
+        edfRotorMesh.add(spinner);
+
+        const bladeMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.32, metalness: 0.42 });
+        for (let i = 0; i < 12; i++) {
+          const p = new THREE.Group();
+          p.rotation.y = (i / 12) * Math.PI * 2;
+          const b = new THREE.Mesh(new THREE.BoxGeometry(20, 1.6, 8.5), bladeMat);
+          b.position.set(22, 0, 0);
+          b.rotation.x = 0.48;
+          p.add(b);
+          edfRotorMesh.add(p);
+        }
+
+        // Translucent Exhaust Plume Indicator
+        const plume = new THREE.Mesh(
+          new THREE.CylinderGeometry(33, 42, 68, 24, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false })
+        );
+        plume.position.y = -74;
+        edfGroup.add(plume);
+
+        tagSelectable(edfGroup, 'edf');
+        labelAnchors['edf'] = { obj: edfGroup, offset: new THREE.Vector3(50, -14, 24) };
+
+        // --- 1× EMAX ES9052MD Micro-Servo (6 g) mounted directly on Gimbal Housing ---
+        const sRollGroup = new THREE.Group();
+        sRollGroup.position.set(42, -25, 0);
+        gimbalPitchPivot.add(sRollGroup);
+        componentGroups['servo_roll'] = sRollGroup;
+
+        sRollGroup.add(new THREE.Mesh(new THREE.BoxGeometry(11, 20, 20), matDark));
+        const srCap = new THREE.Mesh(new THREE.BoxGeometry(11.4, 5, 20.4), matGold);
+        srCap.position.y = 7.5;
+        sRollGroup.add(srCap);
+        servoRollHorn = new THREE.Mesh(new THREE.BoxGeometry(2.4, 11, 4), matChrome);
+        servoRollHorn.position.set(6.8, -5, 0);
+        sRollGroup.add(servoRollHorn);
+
+        tagSelectable(sRollGroup, 'servo_roll');
+        labelAnchors['servo_roll'] = { obj: sRollGroup, offset: new THREE.Vector3(24, -4, 0) };
+
+        // --- 2× EMAX ES09MD (Dual Bearing, 15 g each = 30 g) on lower ring ---
+        const servosTvcGroup = new THREE.Group();
+        scene.add(servosTvcGroup);
+        componentGroups['servos_tvc'] = servosTvcGroup;
+
+        function buildES09Servo(pos, rotY) {
+          const g = new THREE.Group();
+          g.position.copy(pos);
+          g.rotation.y = rotY;
+          g.add(new THREE.Mesh(new THREE.BoxGeometry(12.5, 24, 24), matServoBlue));
+          const ears = new THREE.Mesh(new THREE.BoxGeometry(12.8, 3, 33), matDark);
+          ears.position.y = 4;
+          g.add(ears);
+          const hub = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 4, 12), matAlum);
+          hub.rotation.z = Math.PI / 2;
+          hub.position.set(-7.5, 5, 0);
+          g.add(hub);
+          const horn = new THREE.Mesh(new THREE.BoxGeometry(2.5, 14, 4.5), matChrome);
+          horn.position.set(-9.5, 5, 0);
+          g.add(horn);
+          return { g, horn };
+        }
+
+        // Pitch Servo (+X side) & Yaw Servo (-Z side)
+        const sPitch = buildES09Servo(new THREE.Vector3(56, 246, -10), 0);
+        servoPitchHorn = sPitch.horn;
+        servosTvcGroup.add(sPitch.g);
+        pitchPushrod = makeStrut(new THREE.Vector3(46, 248, -10), new THREE.Vector3(41, 240, -10), 1.3, matChrome);
+        servosTvcGroup.add(pitchPushrod);
+
+        const sYaw = buildES09Servo(new THREE.Vector3(-10, 246, -56), Math.PI / 2);
+        servoYawHorn = sYaw.horn;
+        servosTvcGroup.add(sYaw.g);
+        yawPushrod = makeStrut(new THREE.Vector3(-10, 248, -46), new THREE.Vector3(-10, 240, -45), 1.3, matChrome);
+        servosTvcGroup.add(yawPushrod);
+
+        tagSelectable(servosTvcGroup, 'servos_tvc');
+        labelAnchors['servos_tvc'] = { obj: sPitch.g, offset: new THREE.Vector3(24, 16, -6) };
+
+        // --- E. ESC VORTEX F100 (Y = 285, Longarina A side) & HOBBYWING UBEC 5A (Y = 280, opposite) ---
+        const escGroup = new THREE.Group();
+        escGroup.position.set(Math.cos(ANG_LONG_A) * 44, 285, Math.sin(ANG_LONG_A) * 44);
+        escGroup.rotation.y = -ANG_LONG_A + Math.PI / 2;
+        scene.add(escGroup);
+        componentGroups['esc'] = escGroup;
+
+        escGroup.add(new THREE.Mesh(new THREE.BoxGeometry(26, 44, 7), matDark));
+        const escSink = new THREE.Mesh(new THREE.BoxGeometry(24, 38, 6), matPowerOrange);
+        escSink.position.z = 5;
+        escGroup.add(escSink);
+
+        // 2× Cylindrical Low-ESR 35V 1500µF Capacitors soldered directly on input pads
+        [-7, 7].forEach((cx) => {
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 22, 16), matDark);
+          cap.position.set(cx, 31, 1);
+          escGroup.add(cap);
+          const capRim = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.6, 2.5, 16), matGold);
+          capRim.position.set(cx, 41, 1);
+          escGroup.add(capRim);
+        });
+
+        tagSelectable(escGroup, 'esc');
+        labelAnchors['esc'] = { obj: escGroup, offset: new THREE.Vector3(26, 16, -16) };
+
+        // Hobbywing UBEC 5A (Y = 280 mm, opposite Longarina B side)
+        const ubecGroup = new THREE.Group();
+        ubecGroup.position.set(Math.cos(ANG_LONG_B) * 42, 280, Math.sin(ANG_LONG_B) * 42);
+        ubecGroup.rotation.y = -ANG_LONG_B + Math.PI / 2;
+        scene.add(ubecGroup);
+        componentGroups['ubec'] = ubecGroup;
+
+        ubecGroup.add(new THREE.Mesh(new THREE.BoxGeometry(22, 36, 10), matAlum));
+        ubecGroup.add(new THREE.Mesh(new THREE.BoxGeometry(18, 22, 10.6), matGold));
+        const jrBus = new THREE.Mesh(new THREE.BoxGeometry(20, 8, 9), matDark);
+        jrBus.position.set(0, -25, 0);
+        ubecGroup.add(jrBus);
+
+        tagSelectable(ubecGroup, 'ubec');
+        labelAnchors['ubec'] = { obj: ubecGroup, offset: new THREE.Vector3(-26, 8, 16) };
+
+        // --- F. MICOAIR MTF-01P (Lateral Bracket at Y = 350 mm, +Z = +82 mm, clear of legs) ---
+        const lidarGroup = new THREE.Group();
+        lidarGroup.position.set(0, 350, 82);
+        scene.add(lidarGroup);
+        componentGroups['lidar'] = lidarGroup;
+
+        // Rigid carbon bracket back to fuselage (+Z side)
+        lidarGroup.add(makeStrut(new THREE.Vector3(0, 4, -28), new THREE.Vector3(0, 4, 0), 3.0, matCarbon));
+        lidarGroup.add(makeStrut(new THREE.Vector3(-26, 4, -40), new THREE.Vector3(0, 4, -10), 2.2, matCarbon));
+        lidarGroup.add(makeStrut(new THREE.Vector3(26, 4, -40), new THREE.Vector3(0, 4, -10), 2.2, matCarbon));
+
+        lidarGroup.add(new THREE.Mesh(new THREE.BoxGeometry(28, 13, 18), matDark));
+        const lidStripe = new THREE.Mesh(new THREE.BoxGeometry(28.5, 3, 18.5), matTeal);
+        lidStripe.position.y = 4.5;
+        lidarGroup.add(lidStripe);
+        const lensOF = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 2, 16), matTeal);
+        lensOF.position.set(-6, -7, 0);
+        lidarGroup.add(lensOF);
+        const lensLaser = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.8, 2, 16), new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x881337 }));
+        lensLaser.position.set(6, -7, 0);
+        lidarGroup.add(lensLaser);
+
+        tagSelectable(lidarGroup, 'lidar');
+        labelAnchors['lidar'] = { obj: lidarGroup, offset: new THREE.Vector3(28, 10, 14) };
+
+        // Toggleable 42° Optical Flow FOV Cone + 1.5° Laser Beam hitting ground
+        lidarConeGroup = new THREE.Group();
+        scene.add(lidarConeGroup);
+
+        const coneH = 343;
+        const ofR = coneH * Math.tan((21 * Math.PI) / 180); // 42° full cone
+        const ofCone = new THREE.Mesh(
+          new THREE.ConeGeometry(ofR, coneH, 36, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.11, side: THREE.DoubleSide, depthWrite: false })
+        );
+        ofCone.position.set(0, coneH / 2, 82);
+        lidarConeGroup.add(ofCone);
+
+        const ofRingPts = [];
+        for (let i = 0; i <= 64; i++) {
+          const a = (i / 64) * Math.PI * 2;
+          ofRingPts.push(new THREE.Vector3(Math.cos(a) * ofR, 1.5, 82 + Math.sin(a) * ofR));
+        }
+        lidarConeGroup.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(ofRingPts),
+          new THREE.LineBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.72 })
+        ));
+
+        const laserR = Math.max(2.5, coneH * Math.tan((0.75 * Math.PI) / 180));
+        const laserBeam = new THREE.Mesh(
+          new THREE.ConeGeometry(laserR, coneH, 16),
+          new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.58, depthWrite: false })
+        );
+        laserBeam.position.set(0, coneH / 2, 82);
+        lidarConeGroup.add(laserBeam);
+
+        const laserDot = new THREE.Mesh(new THREE.CircleGeometry(7, 20), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+        laserDot.rotation.x = -Math.PI / 2;
+        laserDot.position.set(0, 1.8, 82);
+        lidarConeGroup.add(laserDot);
+
+        // --- G. UPPER / CG AVIONICS BAY (Matek H743 @ Y=570, SiK 433 MHz @ Y=620, NO LEDs/Buzzer) ---
+        const fcGroup = new THREE.Group();
+        fcGroup.position.set(0, 570, 0);
+        scene.add(fcGroup);
+        componentGroups['fc'] = fcGroup;
+
+        // 4 Silicone Vibration Grommets
+        [[-15, -15], [15, -15], [-15, 15], [15, 15]].forEach(([gx, gz]) => {
+          const g = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 5, 12), matDark);
+          g.position.set(gx, -3, gz);
+          fcGroup.add(g);
+        });
+        // 36×36 mm PCB
+        fcGroup.add(new THREE.Mesh(new THREE.BoxGeometry(36, 2.5, 36), matPCB));
+        const mcu = new THREE.Mesh(new THREE.BoxGeometry(12, 2, 12), matDark);
+        mcu.position.y = 2;
+        fcGroup.add(mcu);
+        // Dual IMU chips (ICM-42688-P + ICM-42605)
+        [-10, 10].forEach((ix) => {
+          const imu = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.6, 4.2), matGold);
+          imu.position.set(ix, 1.8, 9);
+          fcGroup.add(imu);
+        });
+        // DPS310 Barometer + Open-Cell Foam Block
+        const baro = new THREE.Mesh(new THREE.BoxGeometry(7, 4, 7), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.95 }));
+        baro.position.set(-10, 3, -9);
+        fcGroup.add(baro);
+        // microSD Slot
+        const sd = new THREE.Mesh(new THREE.BoxGeometry(13, 2, 14), matAlum);
+        sd.position.set(9, 2, -10);
+        fcGroup.add(sd);
+
+        tagSelectable(fcGroup, 'fc');
+        labelAnchors['fc'] = { obj: fcGroup, offset: new THREE.Vector3(-42, 8, -22) };
+
+        // SiK Telemetry Radio V3 433 MHz Air Module on Longarina B (opposite Longarina A) at Y = 620 mm
+        const sikGroup = new THREE.Group();
+        const sikX = Math.cos(ANG_LONG_B) * 63;
+        const sikZ = Math.sin(ANG_LONG_B) * 63;
+        sikGroup.position.set(sikX, 620, sikZ);
+        sikGroup.rotation.y = -ANG_LONG_B + Math.PI / 2;
+        scene.add(sikGroup);
+        componentGroups['sik'] = sikGroup;
+
+        // Module casing (45×26×11 mm vertical)
+        sikGroup.add(new THREE.Mesh(new THREE.BoxGeometry(26, 45, 11), matDark));
+        const sikBadge = new THREE.Mesh(new THREE.BoxGeometry(20, 26, 11.6), matPurple);
+        sikGroup.add(sikBadge);
+        // Gold SMA Connector on top
+        const sma = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.8, 9, 12), matGold);
+        sma.position.set(0, 27, 0);
+        sikGroup.add(sma);
+        // Characteristic Vertical 170 mm 433 MHz Monopole Antenna!
+        const antBase = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 22, 12), matDark);
+        antBase.position.set(0, 42, 0);
+        sikGroup.add(antBase);
+        const antWhip = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 3.0, 148, 12), new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.45 }));
+        antWhip.position.set(0, 126, 0);
+        sikGroup.add(antWhip);
+        const antTip = new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 10), matPurple);
+        antTip.position.set(0, 200, 0);
+        sikGroup.add(antTip);
+
+        tagSelectable(sikGroup, 'sik');
+        labelAnchors['sik'] = { obj: sikGroup, offset: new THREE.Vector3(-34, 48, 16) };
+
+        // --- H. BATTERY CNHL 6S 1500mAh (251 g) — Moveable Y (550–860 mm) ---
+        batteryGroup = new THREE.Group();
+        batteryGroup.position.set(0, state.batteryY, 0);
+        scene.add(batteryGroup);
+        componentGroups['battery'] = batteryGroup;
+
+        batteryGroup.add(new THREE.Mesh(new THREE.BoxGeometry(46, 78, 36), matDark));
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(47, 14, 37), matPowerOrange);
+        stripe.position.y = 18;
+        batteryGroup.add(stripe);
+        [-18, 18].forEach((vy) => {
+          const strap = new THREE.Mesh(new THREE.BoxGeometry(49, 9, 39), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 }));
+          strap.position.y = vy;
+          batteryGroup.add(strap);
+        });
+        // Yellow XT60 facing Longarina A (+X, -Z)
+        const xt60 = new THREE.Mesh(new THREE.BoxGeometry(15, 15, 9), matGold);
+        xt60.position.set(18, -46, -12);
+        batteryGroup.add(xt60);
+
+        tagSelectable(batteryGroup, 'battery');
+        labelAnchors['battery'] = { obj: batteryGroup, offset: new THREE.Vector3(48, 12, -16) };
+
+        // --- I. 3D ANTI-EMI WIRING HARNESS ---
+        powerWireGroup = new THREE.Group();
+        dynamicBatWireGroup = new THREE.Group();
+        powerWireGroup.add(dynamicBatWireGroup);
+        scene.add(powerWireGroup);
+
+        servoPowerWireGroup = new THREE.Group();
+        scene.add(servoPowerWireGroup);
+
+        signalWireGroup = new THREE.Group();
+        scene.add(signalWireGroup);
+
+        uartWireGroup = new THREE.Group();
+        scene.add(uartWireGroup);
+
+        componentGroups['wiring'] = powerWireGroup;
+        labelAnchors['wiring'] = { obj: powerWireGroup, offset: new THREE.Vector3(64, 430, -56) };
+
+        buildStaticWires();
+        rebuildDynamicBatteryWires();
+
+        // --- J. INTERACTIVE CG MARKER & TVC MOMENT ARM ---
+        cgMarkerGroup = new THREE.Group();
+        scene.add(cgMarkerGroup);
+
+        cgSphereGroup = new THREE.Group();
+        cgSphereGroup.add(new THREE.Mesh(new THREE.SphereGeometry(9.5, 20, 20), new THREE.MeshBasicMaterial({ color: 0xffcb30 })));
+        cgSphereGroup.add(new THREE.Mesh(new THREE.SphereGeometry(15, 20, 20), new THREE.MeshBasicMaterial({ color: 0xffcb30, transparent: true, opacity: 0.24 })));
+        const cgRing = new THREE.Mesh(new THREE.TorusGeometry(24, 1.3, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffcb30 }));
+        cgRing.rotation.x = Math.PI / 2;
+        cgSphereGroup.add(cgRing);
+        cgMarkerGroup.add(cgSphereGroup);
+
+        const armMat = new THREE.LineBasicMaterial({ color: 0xffcb30 });
+        cgArmLine = new THREE.Line(new THREE.BufferGeometry(), armMat);
+        cgArmTopCap = new THREE.Line(new THREE.BufferGeometry(), armMat);
+        cgArmBotCap = new THREE.Line(new THREE.BufferGeometry(), armMat);
+        cgMarkerGroup.add(cgArmLine, cgArmTopCap, cgArmBotCap);
+      }
+
+      function buildStaticWires() {
+        const matPwr = new THREE.MeshStandardMaterial({ color: 0xe8743b, roughness: 0.4 });
+        const matBlk = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
+        const matPhase = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 });
+        const matGold6V = new THREE.MeshStandardMaterial({ color: 0xffcb30, roughness: 0.35, emissive: 0x422006 });
+        const matSigBlue = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, emissive: 0x082f49 });
+        const matUartTeal = new THREE.MeshStandardMaterial({ color: 0x2dd4bf, roughness: 0.35, emissive: 0x042f2e });
+
+        const laX = Math.cos(ANG_LONG_A) * 58;
+        const laZ = Math.sin(ANG_LONG_A) * 58;
+        const lbX = Math.cos(ANG_LONG_B) * 58;
+        const lbZ = Math.sin(ANG_LONG_B) * 58;
+
+        // 1. Motor 3-Phase 14AWG: Vortex F100 -> EDF
+        [-6, 0, 6].forEach((off, idx) => {
+          powerWireGroup.add(makeTube([
+            new THREE.Vector3(Math.cos(ANG_LONG_A) * 44 + off * 0.5, 263, Math.sin(ANG_LONG_A) * 44),
+            new THREE.Vector3(Math.cos(ANG_LONG_A) * 38 + off, 250, Math.sin(ANG_LONG_A) * 32),
+            new THREE.Vector3(24 + off * 0.5, 244, -14 + idx * 3)
+          ], 1.9, matPhase, 18));
+        });
+
+        // 2. 20AWG 6S Branch at Base: ESC Input -> Hobbywing UBEC 5A
+        const ubecX = Math.cos(ANG_LONG_B) * 42;
+        const ubecZ = Math.sin(ANG_LONG_B) * 42;
+        powerWireGroup.add(makeTube([
+          new THREE.Vector3(laX * 0.85, 315, laZ * 0.85),
+          new THREE.Vector3(8, 308, 12),
+          new THREE.Vector3(ubecX, 298, ubecZ)
+        ], 1.5, matPwr, 22));
+        powerWireGroup.add(makeTube([
+          new THREE.Vector3(laX * 0.85, 311, laZ * 0.85),
+          new THREE.Vector3(5, 304, 15),
+          new THREE.Vector3(ubecX - 3, 295, ubecZ + 2)
+        ], 1.5, matBlk, 22));
+
+        // 3. Gold 6,0 V Servo Bus (UBEC -> JR Bus -> 3 Servos ONLY)
+        const busPos = new THREE.Vector3(ubecX, 255, ubecZ);
+        servoPowerWireGroup.add(makeTube([new THREE.Vector3(ubecX, 268, ubecZ), busPos], 2.2, matGold6V, 10));
+        // Bus -> Yaw Servo (-10, 246, -56)
+        servoPowerWireGroup.add(makeTube([busPos, new THREE.Vector3(-42, 250, -8), new THREE.Vector3(-10, 246, -56)], 1.5, matGold6V, 20));
+        // Bus -> Pitch Servo (56, 246, -10)
+        servoPowerWireGroup.add(makeTube([busPos, new THREE.Vector3(4, 256, 44), new THREE.Vector3(48, 252, 22), new THREE.Vector3(56, 246, -10)], 1.5, matGold6V, 24));
+        // Bus -> Roll Servo on Gimbal (42, 215, 0)
+        servoPowerWireGroup.add(makeTube([busPos, new THREE.Vector3(0, 232, 46), new THREE.Vector3(42, 224, 26), new THREE.Vector3(42, 215, 0)], 1.4, matGold6V, 24));
+
+        // 4. Signal Cables down Longarina B (Opposite Longarina A!)
+        // S1 (DShot600) + RX8 (ESC TLM) -> Vortex F100
+        signalWireGroup.add(makeTube([
+          new THREE.Vector3(-12, 568, 12),
+          new THREE.Vector3(lbX, 550, lbZ),
+          new THREE.Vector3(lbX, 325, lbZ),
+          new THREE.Vector3(8, 302, -46),
+          new THREE.Vector3(Math.cos(ANG_LONG_A) * 44, 296, Math.sin(ANG_LONG_A) * 44)
+        ], 1.35, matSigBlue, 38));
+
+        // S3, S4, S5 (PWM 333 Hz) + G_ref -> JR Bus -> 3 Servos
+        signalWireGroup.add(makeTube([
+          new THREE.Vector3(-14, 566, 8),
+          new THREE.Vector3(lbX + 3, 548, lbZ - 3),
+          new THREE.Vector3(lbX + 3, 272, lbZ - 3),
+          busPos
+        ], 1.4, matSigBlue, 34));
+        signalWireGroup.add(makeTube([busPos, new THREE.Vector3(-40, 248, -10), new THREE.Vector3(-10, 244, -56)], 1.0, matSigBlue, 18));
+        signalWireGroup.add(makeTube([busPos, new THREE.Vector3(6, 253, 46), new THREE.Vector3(56, 244, -10)], 1.0, matSigBlue, 22));
+        signalWireGroup.add(makeTube([busPos, new THREE.Vector3(2, 229, 48), new THREE.Vector3(42, 213, 2)], 1.0, matSigBlue, 22));
+
+        // 5. UART Data Cables (Teal)
+        // Matek UART7 (SERIAL1) <-> SiK 433 MHz Air Module
+        const sikX = Math.cos(ANG_LONG_B) * 60;
+        const sikZ = Math.sin(ANG_LONG_B) * 60;
+        uartWireGroup.add(makeTube([
+          new THREE.Vector3(-16, 572, 16),
+          new THREE.Vector3(lbX * 0.85, 596, lbZ * 0.85),
+          new THREE.Vector3(sikX, 616, sikZ)
+        ], 1.35, matUartTeal, 20));
+
+        // Matek UART4 (SERIAL6) <-> MicoAir MTF-01P (0, 350, 82)
+        uartWireGroup.add(makeTube([
+          new THREE.Vector3(-4, 568, 17),
+          new THREE.Vector3(lbX + 6, 545, lbZ + 4),
+          new THREE.Vector3(lbX + 6, 368, lbZ + 4),
+          new THREE.Vector3(-16, 358, 62),
+          new THREE.Vector3(0, 354, 80)
+        ], 1.35, matUartTeal, 34));
+
+        tagSelectable(powerWireGroup, 'wiring');
+        tagSelectable(servoPowerWireGroup, 'wiring');
+        tagSelectable(signalWireGroup, 'wiring');
+        tagSelectable(uartWireGroup, 'wiring');
+      }
+
+      function rebuildDynamicBatteryWires() {
+        while (dynamicBatWireGroup.children.length > 0) {
+          const ch = dynamicBatWireGroup.children[0];
+          if (ch.geometry) ch.geometry.dispose();
+          dynamicBatWireGroup.remove(ch);
+        }
+
+        const batY = state.batteryY;
+        const xtPos = new THREE.Vector3(18, batY - 52, -12);
+        const laX = Math.cos(ANG_LONG_A) * 58;
+        const laZ = Math.sin(ANG_LONG_A) * 58;
+        const escCapPos = new THREE.Vector3(Math.cos(ANG_LONG_A) * 44, 318, Math.sin(ANG_LONG_A) * 44);
+
+        const matOrange = new THREE.MeshStandardMaterial({ color: 0xe8743b, roughness: 0.4 });
+        const matBlk = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
+
+        // Twisted 12AWG pair down Longarina A
+        const ptsA = [xtPos.clone().add(new THREE.Vector3(2, 0, 0))];
+        const ptsB = [xtPos.clone().add(new THREE.Vector3(-2, 0, 0))];
+        const topY = batY - 62;
+        const botY = 326;
+        const steps = 22;
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const y = topY + (botY - topY) * t;
+          const twist = t * Math.PI * 10;
+          const r = 2.6;
+          ptsA.push(new THREE.Vector3(laX + Math.cos(twist) * r, y, laZ + Math.sin(twist) * r));
+          ptsB.push(new THREE.Vector3(laX - Math.cos(twist) * r, y, laZ - Math.sin(twist) * r));
+        }
+        ptsA.push(escCapPos.clone().add(new THREE.Vector3(3, 0, 0)));
+        ptsB.push(escCapPos.clone().add(new THREE.Vector3(-3, 0, 0)));
+
+        dynamicBatWireGroup.add(makeTube(ptsA, 2.3, matOrange, 48));
+        dynamicBatWireGroup.add(makeTube(ptsB, 2.3, matBlk, 48));
+
+        // 20AWG Branch to Matek Vbat / G (Y = 570)
+        const midY = (batY - 52 + 570) * 0.5;
+        dynamicBatWireGroup.add(makeTube([xtPos, new THREE.Vector3(26, midY, -14), new THREE.Vector3(16, 571, -10)], 1.35, matOrange, 22));
+        dynamicBatWireGroup.add(makeTube([xtPos.clone().add(new THREE.Vector3(-3, 0, 2)), new THREE.Vector3(23, midY, -11), new THREE.Vector3(12, 571, -12)], 1.35, matBlk, 22));
+
+        tagSelectable(dynamicBatWireGroup, 'wiring');
+      }
+
+      // =======================================================================
+      // 5. LIVE PHYSICS (CG, L_TVC, TWR) & RIGHT PANEL RENDERING
+      // =======================================================================
+      function recalculatePhysics() {
+        let totalMass = 0;
+        let momentY = 0;
+        componentsData.forEach((c) => {
+          totalMass += c.mass;
+          momentY += c.mass * c.y;
+        });
+
+        const cgY = momentY / totalMass;
+        state.cgY = cgY;
+        const lTvc = cgY - GIMBAL_PIVOT_Y;
+        const tEnd = ETA_INST * T_CAT_KGF * Math.pow(V_END_FLIGHT / V_CAT, 2);
+        const twrEnd = tEnd / (totalMass / 1000);
+
+        document.getElementById('readout-cg').textContent = `${Math.round(cgY)} mm`;
+        document.getElementById('readout-ltvc').textContent = `${Math.round(lTvc)} mm`;
+        document.getElementById('readout-twr').textContent = twrEnd.toFixed(2).replace('.', ',');
+
+        if (cgSphereGroup) {
+          cgSphereGroup.position.set(0, cgY, 0);
+          const dX = 118;
+          cgArmLine.geometry.dispose();
+          cgArmLine.geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(dX, GIMBAL_PIVOT_Y, 0), new THREE.Vector3(dX, cgY, 0)]);
+          cgArmTopCap.geometry.dispose();
+          cgArmTopCap.geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(18, cgY, 0), new THREE.Vector3(dX + 10, cgY, 0)]);
+          cgArmBotCap.geometry.dispose();
+          cgArmBotCap.geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(46, GIMBAL_PIVOT_Y, 0), new THREE.Vector3(dX + 10, GIMBAL_PIVOT_Y, 0)]);
+        }
+
+        renderComponentLists(totalMass);
+        renderInspector(state.selectedId, totalMass);
+      }
+
+      function renderComponentLists(totalMass) {
+        const elElec = document.getElementById('list-elec');
+        const elMech = document.getElementById('list-mech');
+        elElec.innerHTML = '';
+        elMech.innerHTML = '';
+
+        componentsData.forEach((c) => {
+          const pct = ((c.mass / totalMass) * 100).toFixed(1);
+          const sel = c.id === state.selectedId;
+          const btn = document.createElement('button');
+          btn.className = `w-full text-left p-2 rounded-lg border transition flex flex-col gap-1 ${
+            sel ? 'bg-andorinha-gold/15 border-andorinha-gold/70 shadow' : 'bg-navy-950/60 border-navy-800 hover:bg-navy-850 hover:border-navy-700'
+          }`;
+          btn.innerHTML = `
+            <div class="flex items-center justify-between gap-2 w-full">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${c.colorHex}"></span>
+                <span class="text-[11px] font-medium truncate ${sel ? 'text-white' : 'text-slate-200'}">${c.shortLabel}</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0 font-mono text-[10px]">
+                <span class="text-slate-400">Y=${c.y}</span>
+                <span class="font-bold ${sel ? 'text-andorinha-gold' : 'text-andorinha-signal'}">${c.mass} g</span>
+              </div>
+            </div>
+            <div class="w-full h-1 bg-navy-950 rounded-full overflow-hidden">
+              <div class="h-full rounded-full" style="width:${Math.min(100, pct)}%; background:${c.colorHex}"></div>
+            </div>
+          `;
+          btn.addEventListener('click', () => selectComponent(c.id, false));
+          if (c.category === 'elec') elElec.appendChild(btn);
+          else elMech.appendChild(btn);
+        });
+      }
+
+      function renderInspector(compId, totalMass) {
+        const c = componentsData.find((x) => x.id === compId) || componentsData[0];
+        const pct = ((c.mass / totalMass) * 100).toFixed(1);
+        const card = document.getElementById('inspector-card');
+        card.innerHTML = `
+          <div class="space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.colorHex}"></span>
+                  <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">${c.category === 'elec' ? 'Eletrónica / Propulsão' : 'Mecânica / Estrutura'}</span>
+                </div>
+                <h2 class="text-xs font-bold text-white leading-snug mt-0.5">${c.name}</h2>
+              </div>
+              <button id="btn-focus-3d" class="px-2 py-1 rounded-lg bg-andorinha-gold/15 hover:bg-andorinha-gold/25 border border-andorinha-gold/50 text-andorinha-gold text-[10px] font-semibold shrink-0 transition">Focar</button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 font-mono text-center">
+              <div class="bg-navy-950 rounded-lg py-1 px-1.5 border border-navy-700">
+                <div class="text-[9px] text-slate-400">Massa</div>
+                <div class="text-xs font-bold text-andorinha-signal">${c.mass} g <span class="text-[9px] text-slate-500">(${pct}%)</span></div>
+              </div>
+              <div class="bg-navy-950 rounded-lg py-1 px-1.5 border border-navy-700">
+                <div class="text-[9px] text-slate-400">Preço Est.</div>
+                <div class="text-[11px] font-bold text-emerald-300 truncate">${c.price}</div>
+              </div>
+              <div class="bg-navy-950 rounded-lg py-1 px-1.5 border border-navy-700">
+                <div class="text-[9px] text-slate-400">Cota Y</div>
+                <div class="text-xs font-bold text-andorinha-gold">${c.y} mm</div>
+              </div>
+            </div>
+
+            ${c.warning ? `<div class="p-2 rounded-lg bg-red-500/15 border border-red-500/50 text-[10px] text-red-200 font-semibold">${c.warning}</div>` : ''}
+
+            <div class="space-y-1 text-[11px] leading-snug">
+              <div><span class="text-slate-400 font-medium">Ligações / Pinout:</span> <span class="text-andorinha-uart font-mono text-[10px]">${c.pinout}</span></div>
+              <p class="text-slate-300 pt-1 border-t border-navy-700/70">${c.justification}</p>
+            </div>
+          </div>
+        `;
+        const focusBtn = document.getElementById('btn-focus-3d');
+        if (focusBtn) {
+          focusBtn.addEventListener('click', () => {
+            const rad = (c.id === 'structure' || c.id === 'wiring') ? 1150 : (c.id === 'legs' ? 680 : 360);
+            controls.focusY(c.y, rad);
+          });
+        }
+      }
+
+      function selectComponent(compId, shouldFocus = false) {
+        state.selectedId = compId;
+        updateHighlightBox();
+        const total = componentsData.reduce((a, b) => a + b.mass, 0);
+        renderComponentLists(total);
+        renderInspector(compId, total);
+
+        document.querySelectorAll('.label-3d').forEach((el) => {
+          el.classList.toggle('selected', el.dataset.compId === compId);
+        });
+        if (shouldFocus) {
+          const c = componentsData.find((x) => x.id === compId);
+          if (c) controls.focusY(c.y, 380);
+        }
+      }
+
+      function updateHighlightBox() {
+        if (highlightBox) {
+          scene.remove(highlightBox);
+          highlightBox = null;
+        }
+        const obj = componentGroups[state.selectedId];
+        if (obj && obj.visible) {
+          highlightBox = new THREE.BoxHelper(obj, 0xffcb30);
+          highlightBox.material.transparent = true;
+          highlightBox.material.opacity = 0.85;
+          scene.add(highlightBox);
+        }
+      }
+
+      // =======================================================================
+      // 6. 3D PICKING & FLOATING LABELS
+      // =======================================================================
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+
+      function handleCanvasPick(cx, cy) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((cx - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((cy - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+
+        const visible = selectableMeshes.filter((m) => {
+          let cur = m;
+          while (cur) {
+            if (!cur.visible) return false;
+            cur = cur.parent;
+          }
+          return true;
+        });
+        const hits = raycaster.intersectObjects(visible, false);
+        if (hits.length > 0 && hits[0].object.userData.compId) {
+          selectComponent(hits[0].object.userData.compId, false);
+        }
+      }
+
+      function initFloatingLabels() {
+        const overlay = document.getElementById('labels-overlay');
+        overlay.innerHTML = '';
+        const ids = ['battery', 'fc', 'sik', 'lidar', 'esc', 'ubec', 'edf', 'servos_tvc', 'servo_roll'];
+        ids.forEach((id) => {
+          const c = componentsData.find((x) => x.id === id);
+          if (!c) return;
+          const div = document.createElement('div');
+          div.className = 'label-3d px-2 py-0.5 rounded-md bg-navy-950/85 border border-navy-700 text-[10px] font-mono text-slate-200 shadow-md flex items-center gap-1.5';
+          div.dataset.compId = id;
+          div.innerHTML = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${c.colorHex}"></span><span>${c.shortLabel}</span><span class="text-slate-400">${c.mass}g</span>`;
+          div.addEventListener('click', (e) => {
+            e.stopPropagation();
+            selectComponent(id, false);
+          });
+          overlay.appendChild(div);
+          labelElements[id] = div;
+        });
+
+        cgLabelEl = document.createElement('div');
+        cgLabelEl.className = 'label-3d px-2 py-0.5 rounded-md bg-andorinha-gold/20 border border-andorinha-gold text-[10px] font-mono font-bold text-andorinha-gold shadow-lg pointer-events-none';
+        overlay.appendChild(cgLabelEl);
+
+        ltvcLabelEl = document.createElement('div');
+        ltvcLabelEl.className = 'label-3d px-1.5 py-0.5 rounded bg-navy-950/90 border border-andorinha-gold/60 text-[10px] font-mono text-amber-200 pointer-events-none';
+        overlay.appendChild(ltvcLabelEl);
+      }
+
+      const tmpVec = new THREE.Vector3();
+      function updateFloatingLabels() {
+        if (state.activeMainTab !== '3d' || !container) return;
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+
+        Object.keys(labelElements).forEach((id) => {
+          const el = labelElements[id];
+          const anch = labelAnchors[id];
+          if (!state.showLabels || !anch) {
+            el.style.display = 'none';
+            return;
+          }
+          anch.obj.updateWorldMatrix(true, false);
+          tmpVec.copy(anch.offset).applyMatrix4(anch.obj.matrixWorld).project(camera);
+          if (tmpVec.z > 1) { el.style.display = 'none'; return; }
+          const x = (tmpVec.x * 0.5 + 0.5) * w;
+          const y = (-tmpVec.y * 0.5 + 0.5) * h;
+          if (x < -40 || x > w + 40 || y < -20 || y > h + 20) { el.style.display = 'none'; return; }
+          el.style.display = 'flex';
+          el.style.left = `${x}px`;
+          el.style.top = `${y}px`;
+        });
+
+        // CG & L_TVC Badges
+        if (cgLabelEl && ltvcLabelEl) {
+          tmpVec.set(-38, state.cgY, 0).project(camera);
+          if (tmpVec.z < 1) {
+            cgLabelEl.style.display = 'block';
+            cgLabelEl.textContent = `CG Y=${Math.round(state.cgY)}mm`;
+            cgLabelEl.style.left = `${(tmpVec.x * 0.5 + 0.5) * w}px`;
+            cgLabelEl.style.top = `${(-tmpVec.y * 0.5 + 0.5) * h}px`;
+          } else cgLabelEl.style.display = 'none';
+
+          const midY = (GIMBAL_PIVOT_Y + state.cgY) * 0.5;
+          tmpVec.set(148, midY, 0).project(camera);
+          if (tmpVec.z < 1) {
+            ltvcLabelEl.style.display = 'block';
+            ltvcLabelEl.textContent = `L_TVC = ${Math.round(state.cgY - GIMBAL_PIVOT_Y)} mm`;
+            ltvcLabelEl.style.left = `${(tmpVec.x * 0.5 + 0.5) * w}px`;
+            ltvcLabelEl.style.top = `${(-tmpVec.y * 0.5 + 0.5) * h}px`;
+          } else ltvcLabelEl.style.display = 'none';
+        }
+      }
+
+      // =======================================================================
+      // 7. VIEW 2 (2D INTERACTIVE SCHEMATIC) FILTERING, ZOOM & CLIPBOARD
+      // =======================================================================
+      const netDescriptions = {
+        all: 'Vista Completa — Separação Anti-EMI: Longarina A (Potência 12AWG) vs. Longarina B (Sinais DShot/PWM/UART)',
+        power6s: 'Circuito Potência 6S: CNHL 1500mAh → 12AWG Longarina A → Vortex F100 (+2× Caps 1500µF) → EDF · Derivações 20AWG para Matek Vbat e UBEC',
+        servos6v: 'Circuito Servos 6,0 V: Hobbywing UBEC 5A (6,0 V fixo) → Barramento JR → 3 Servos APENAS (estritamente isolado da Matek H743)',
+        dshot: 'Circuito Motor/TLM: Matek TIM3 S1 (DShot600 Bi-Dir, devolve eRPM) + UART8 RX8 (SERIAL5, corrente/temp.) ↔ OddityRC Vortex F100',
+        pwm: 'Circuito PWM Servos: Matek TIM5 S3 (Pitch ES09MD), S4 (Yaw ES09MD), S5 (Roll ES9052MD) a 333 Hz + G_ref descendo pela Longarina B',
+        sik: 'Circuito Telemetria SiK: Matek UART7 (SERIAL1 / TELEM1, 57600 bps) ↔ SiK Ar 433 MHz ↔ RF 100 mW ↔ Dongle USB ↔ Portátil GCS ([Espaço] Abort)',
+        mtf: 'Circuito Sensores Altitude/Deriva: Matek UART4 (SERIAL6, 115200 bps, 100 Hz) ↔ MicoAir MTF-01P (LiDAR Laser 1,5° + Optical Flow 42°)'
+      };
+
+      function applySchematicNetFilter(netKey, isPreview = false) {
+        const svg = document.getElementById('schematic-svg');
+        const desc = document.getElementById('active-net-description');
+        desc.textContent = netDescriptions[netKey] || netDescriptions.all;
+
+        if (!isPreview) {
+          state.activeNetFilter = netKey;
+          document.querySelectorAll('.net-filter-btn').forEach((btn) => {
+            const active = btn.dataset.net === netKey;
+            if (active) {
+              btn.classList.add('bg-andorinha-gold', 'text-navy-950', 'border-andorinha-gold', 'font-semibold');
+              btn.classList.remove('bg-navy-850', 'text-slate-200');
+            } else {
+              btn.classList.remove('bg-andorinha-gold', 'text-navy-950', 'border-andorinha-gold', 'font-semibold');
+              btn.classList.add('bg-navy-850', 'text-slate-200');
+            }
+          });
+        }
+
+        if (netKey === 'all') {
+          svg.classList.remove('schematic-filtered');
+          svg.querySelectorAll('.net-element').forEach((el) => el.classList.remove('net-active'));
+          svg.querySelectorAll('.schematic-block').forEach((el) => el.classList.remove('block-active'));
+          return;
+        }
+
+        svg.classList.add('schematic-filtered');
+        svg.querySelectorAll('.net-element').forEach((el) => {
+          el.classList.toggle('net-active', el.dataset.net === netKey);
+        });
+        svg.querySelectorAll('.schematic-block').forEach((el) => {
+          const nets = (el.dataset.nets || '').split(' ');
+          el.classList.toggle('block-active', nets.includes(netKey));
+        });
+      }
+
+      function showToast(msg) {
+        const box = document.getElementById('toast-box');
+        box.textContent = msg;
+        box.classList.remove('hidden');
+        clearTimeout(box._timer);
+        box._timer = setTimeout(() => box.classList.add('hidden'), 2600);
+      }
+
+      // =======================================================================
+      // 8. BIND ALL UI EVENTS
+      // =======================================================================
+      function bindUIEvents() {
+        // Main Segmented Tabs (3D vs 2D Schematic)
+        const tab3d = document.getElementById('main-tab-3d');
+        const tab2d = document.getElementById('main-tab-2d');
+        const view3d = document.getElementById('view-3d');
+        const view2d = document.getElementById('view-2d');
+
+        function setMainTab(tab) {
+          state.activeMainTab = tab;
+          const is3d = tab === '3d';
+          view3d.classList.toggle('hidden', !is3d);
+          view2d.classList.toggle('hidden', is3d);
+          tab3d.setAttribute('aria-selected', String(is3d));
+          tab2d.setAttribute('aria-selected', String(!is3d));
+
+          if (is3d) {
+            tab3d.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-andorinha-gold text-navy-950 shadow';
+            tab2d.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-navy-850';
+            onResize();
+          } else {
+            tab2d.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-andorinha-gold text-navy-950 shadow';
+            tab3d.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-navy-850';
+          }
+        }
+        tab3d.addEventListener('click', () => setMainTab('3d'));
+        tab2d.addEventListener('click', () => setMainTab('2d'));
+
+        // Battery Height Slider
+        const sBat = document.getElementById('slider-bat-y');
+        sBat.addEventListener('input', (e) => {
+          const v = parseFloat(e.target.value);
+          state.batteryY = v;
+          document.getElementById('readout-bat-y').textContent = `${v} mm`;
+          const batComp = componentsData.find((c) => c.id === 'battery');
+          if (batComp) batComp.y = v;
+          if (batteryGroup) batteryGroup.position.y = v;
+          rebuildDynamicBatteryWires();
+          if (state.selectedId === 'battery') updateHighlightBox();
+          recalculatePhysics();
+        });
+        document.getElementById('btn-reset-bat').addEventListener('click', () => {
+          sBat.value = 710;
+          sBat.dispatchEvent(new Event('input'));
+        });
+
+        // Layer Toggles
+        document.getElementById('tog-structure').addEventListener('change', (e) => {
+          structureGroup.visible = e.target.checked;
+          legsGroup.visible = e.target.checked;
+          updateHighlightBox();
+        });
+        document.getElementById('tog-power').addEventListener('change', (e) => { powerWireGroup.visible = e.target.checked; });
+        document.getElementById('tog-servopwr').addEventListener('change', (e) => { servoPowerWireGroup.visible = e.target.checked; });
+        document.getElementById('tog-signals').addEventListener('change', (e) => { signalWireGroup.visible = e.target.checked; });
+        document.getElementById('tog-uart').addEventListener('change', (e) => { uartWireGroup.visible = e.target.checked; });
+        document.getElementById('tog-cone').addEventListener('change', (e) => { lidarConeGroup.visible = e.target.checked; });
+        document.getElementById('tog-rotor').addEventListener('change', (e) => { state.animateRotor = e.target.checked; });
+        document.getElementById('tog-labels').addEventListener('change', (e) => { state.showLabels = e.target.checked; });
+
+        // TVC & Roll Actuator Sliders
+        const sPitch = document.getElementById('slider-pitch');
+        const sYaw = document.getElementById('slider-yaw');
+        const sRoll = document.getElementById('slider-roll');
+
+        function syncTvcLabels() {
+          const pEl = document.getElementById('val-pitch');
+          const yEl = document.getElementById('val-yaw');
+          const rEl = document.getElementById('val-roll');
+          pEl.textContent = `${state.pitchDeg.toFixed(1).replace('.', ',')}°`;
+          yEl.textContent = `${state.yawDeg.toFixed(1).replace('.', ',')}°`;
+          rEl.textContent = `${state.rollDeg}°`;
+          pEl.className = Math.abs(state.pitchDeg) > 5 ? 'font-mono text-andorinha-gold font-bold' : 'font-mono text-andorinha-signal font-semibold';
+          yEl.className = Math.abs(state.yawDeg) > 5 ? 'font-mono text-andorinha-gold font-bold' : 'font-mono text-andorinha-signal font-semibold';
+        }
+        sPitch.addEventListener('input', (e) => { state.pitchDeg = parseFloat(e.target.value); syncTvcLabels(); });
+        sYaw.addEventListener('input', (e) => { state.yawDeg = parseFloat(e.target.value); syncTvcLabels(); });
+        sRoll.addEventListener('input', (e) => { state.rollDeg = parseFloat(e.target.value); syncTvcLabels(); });
+
+        document.getElementById('btn-tvc-reset').addEventListener('click', () => {
+          state.pitchDeg = 0; state.yawDeg = 0; state.rollDeg = 0;
+          sPitch.value = 0; sYaw.value = 0; sRoll.value = 0;
+          syncTvcLabels();
+        });
+
+        // Camera Presets
+        const presets = {
+          general: { r: 1420, phi: Math.PI * 0.43, theta: Math.PI * 0.24, y: 450 },
+          cg:      { r: 440,  phi: Math.PI * 0.41, theta: Math.PI * 0.30, y: 635 },
+          base:    { r: 440,  phi: Math.PI * 0.44, theta: Math.PI * 0.22, y: 245 },
+          top:     { r: 940,  phi: 0.08,           theta: 0,              y: 350 }
+        };
+        document.querySelectorAll('.cam-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const p = presets[btn.dataset.cam];
+            if (!p) return;
+            controls.setView(p.r, p.phi, p.theta, p.y);
+            document.querySelectorAll('.cam-btn').forEach((b) => {
+              const act = b === btn;
+              b.className = act
+                ? 'cam-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-andorinha-gold/20 text-andorinha-gold border border-andorinha-gold/50 transition'
+                : 'cam-btn px-2 py-1.5 rounded-lg text-[11px] font-medium bg-navy-950/70 text-slate-300 hover:bg-navy-800 border border-navy-700/70 transition';
+            });
+          });
+        });
+
+        // 2D Schematic Net Filter Buttons (click + hover preview)
+        document.querySelectorAll('.net-filter-btn').forEach((btn) => {
+          btn.addEventListener('click', () => applySchematicNetFilter(btn.dataset.net, false));
+          btn.addEventListener('mouseenter', () => applySchematicNetFilter(btn.dataset.net, true));
+          btn.addEventListener('mouseleave', () => applySchematicNetFilter(state.activeNetFilter, true));
+        });
+
+        // Click on SVG component blocks to highlight their primary net
+        document.querySelectorAll('.schematic-block').forEach((blk) => {
+          blk.addEventListener('click', () => {
+            const nets = (blk.dataset.nets || '').split(' ').filter(Boolean);
+            if (nets.length === 1) {
+              const target = state.activeNetFilter === nets[0] ? 'all' : nets[0];
+              applySchematicNetFilter(target, false);
+            } else {
+              applySchematicNetFilter('all', false);
+            }
+          });
+        });
+
+        // SVG Zoom Controls
+        const svgEl = document.getElementById('schematic-svg');
+        const zoomLbl = document.getElementById('svg-zoom-label');
+        function setSvgZoom(z) {
+          state.svgZoom = Math.max(0.75, Math.min(1.8, z));
+          svgEl.style.transform = `scale(${state.svgZoom})`;
+          zoomLbl.textContent = `${Math.round(state.svgZoom * 100)}%`;
+        }
+        document.getElementById('svg-zoom-in').addEventListener('click', () => setSvgZoom(state.svgZoom + 0.15));
+        document.getElementById('svg-zoom-out').addEventListener('click', () => setSvgZoom(state.svgZoom - 0.15));
+        document.getElementById('svg-zoom-reset').addEventListener('click', () => setSvgZoom(1));
+
+        // Copy ArduPilot Parameters (iFrame-safe document.execCommand('copy'))
+        document.getElementById('btn-copy-params').addEventListener('click', () => {
+          const text = document.getElementById('ardupilot-params-code').textContent;
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast('Parâmetros ArduPilot copiados para a área de transferência!');
+          } catch (err) {
+            showToast('Seleciona o texto manualmente para copiar.');
+          }
+          document.body.removeChild(ta);
+        });
+
+        // Mobile Drawer Controls
+        const leftP = document.getElementById('left-panel');
+        const rightP = document.getElementById('right-panel');
+        const bdrop = document.getElementById('mobile-backdrop');
+        function closeDrawers() {
+          leftP.classList.add('-translate-x-full');
+          rightP.classList.add('translate-x-full');
+          bdrop.classList.add('hidden');
+        }
+        document.getElementById('btn-toggle-left').addEventListener('click', () => {
+          if (state.activeMainTab !== '3d') setMainTab('3d');
+          rightP.classList.add('translate-x-full');
+          const open = !leftP.classList.contains('-translate-x-full');
+          leftP.classList.toggle('-translate-x-full', open);
+          bdrop.classList.toggle('hidden', open);
+        });
+        document.getElementById('btn-toggle-right').addEventListener('click', () => {
+          if (state.activeMainTab !== '3d') setMainTab('3d');
+          leftP.classList.add('-translate-x-full');
+          const open = !rightP.classList.contains('translate-x-full');
+          rightP.classList.toggle('translate-x-full', open);
+          bdrop.classList.toggle('hidden', open);
+        });
+        document.getElementById('close-left').addEventListener('click', closeDrawers);
+        document.getElementById('close-right').addEventListener('click', closeDrawers);
+        bdrop.addEventListener('click', closeDrawers);
+      }
+
+      // =======================================================================
+      // 9. RESIZE & ANIMATION LOOP (Started on window.onload)
+      // =======================================================================
+      function onResize() {
+        if (!renderer || !camera || !container) return;
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        if (w === 0 || h === 0) return;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        if (state.activeMainTab !== '3d') return;
+
+        if (controls) controls.update();
+        if (edfRotorMesh && state.animateRotor) edfRotorMesh.rotation.y += 0.28;
+
+        // Gimbal Yaw (Outer) + Pitch (Inner) + Differential Internal Roll Vanes
+        if (gimbalYawRingPivot && gimbalPitchPivot) {
+          const pRad = (state.pitchDeg * Math.PI) / 180;
+          const yRad = (state.yawDeg * Math.PI) / 180;
+          const rRad = (state.rollDeg * Math.PI) / 180;
+
+          gimbalYawRingPivot.rotation.z = yRad;
+          gimbalPitchPivot.rotation.x = pRad;
+
+          if (rollVane1 && rollVane2) {
+            rollVane1.rotation.x = rRad;
+            rollVane2.rotation.x = -rRad;
+          }
+          if (servoPitchHorn) servoPitchHorn.rotation.x = pRad * 3.5;
+          if (servoYawHorn) servoYawHorn.rotation.x = yRad * 3.5;
+          if (servoRollHorn) servoRollHorn.rotation.x = rRad * 1.4;
+          if (pitchPushrod) pitchPushrod.position.y = 244 + Math.sin(pRad) * 16;
+          if (yawPushrod) yawPushrod.position.y = 244 + Math.sin(yRad) * 16;
+        }
+
+        if (highlightBox) highlightBox.update();
+        updateFloatingLabels();
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        try {
+          if (typeof THREE === 'undefined') throw new Error('Falha ao carregar Three.js via CDN.');
+
+          container = document.getElementById('viewport-container');
+          const canvas = document.getElementById('viewport-canvas');
+
+          scene = new THREE.Scene();
+          scene.background = new THREE.Color(0x0b1220);
+          scene.fog = new THREE.FogExp2(0x0b1220, 0.00022);
+
+          camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 5, 8000);
+          renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(container.clientWidth, container.clientHeight, false);
+
+          // Studio CAD Lighting
+          scene.add(new THREE.HemisphereLight(0xdbeafe, 0x0b1220, 0.9));
+          const key = new THREE.DirectionalLight(0xffffff, 1.05);
+          key.position.set(480, 960, 520);
+          scene.add(key);
+          const rim = new THREE.DirectionalLight(0x38bdf8, 0.52);
+          rim.position.set(-560, 620, -480);
+          scene.add(rim);
+          const warm = new THREE.PointLight(0xffcb30, 0.35, 1300);
+          warm.position.set(180, 280, 240);
+          scene.add(warm);
+
+          buildRocket3D();
+          controls = new SmoothOrbitController(camera, canvas);
+
+          initFloatingLabels();
+          bindUIEvents();
+          recalculatePhysics();
+          selectComponent('fc', false);
+
+          window.addEventListener('resize', onResize);
+          onResize();
+          animate();
+        } catch (err) {
+          console.error(err);
+          const errBox = document.getElementById('webgl-error');
+          const errMsg = document.getElementById('webgl-error-msg');
+          if (errBox && errMsg) {
+            errMsg.textContent = err.message || 'O navegador não suporta WebGL.';
+            errBox.classList.remove('hidden');
+          }
+        }
+      };
+    })();
+  </script>
+</body>
+</html>

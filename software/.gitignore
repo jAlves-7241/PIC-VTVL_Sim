@@ -1,0 +1,19 @@
+# Simulink / MATLAB cache e ficheiros temporarios
+gnc_sim/work/*
+!gnc_sim/work/.gitkeep
+slprj/
+*.slxc
+*.autosave
+*.asv
+*.m~
+*.mex*
+
+# Videos e exports pesados locais
+*.mp4
+*.avi
+
+# Sistema operativo / Office
+Thumbs.db
+.DS_Store
+~$*.docx
+~$*.xlsx
