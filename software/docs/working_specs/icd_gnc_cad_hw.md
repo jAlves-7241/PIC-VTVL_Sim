@@ -39,6 +39,7 @@ Para evitar singularidades (*gimbal lock*) no voo vertical e manter compatibilid
 | `tvcLimitNom` / `tvcLimitMech` | Limite nominal / mecânico TVC (`deg2rad`) | `±5.0 deg` (mec. `±10.0 deg`) | Semi-final | Confirmar sem interferência mecânica com a estrutura |
 | `rollVaneLimit` | Limite de deflexão das aletas de *roll* (`deg2rad`) | `±20.0 deg` | Semi-final | Confirmar curso livre sem choque no bocal |
 | `thrustMax` | Impulsão máxima instalada (22.8 V nom. 6S, $\eta=0{,}85$) | `18.0 N` (~21.7 N @ 25 V) | Catálogo × 0.85 × $(22.8/25)^2$ | **Medir na Bancada 1** (célula de carga vs. PWM e $V_{\text{bat}}$) |
+| `vbatCapAh` / `vbatInternalR` / `vbatCurrentMax` / `vbatThrustExp` | Bateria 6S LiPo (capacidade, $R_{\text{int}}$, corrente máx., expoente $p_v$) | `1.5 Ah` / `0.04 Ω` / `85 A` / `2.0` | Estimativa 6S 1500 mAh | **Medir na Bancada 1** (queda de tensão em carga, corrente ESC e $T(V_{\text{bat}})$) |
 | `edfTau` | Constante de tempo do conjunto EDF + ESC | `0.10 s` | Estimativa típica 70mm | **Medir na Bancada 1** (resposta ao degrau) |
 | `edfTorqueCoeff` ($k_Q$) | Contra-torque residual líquido da EDF / empuxo | `0.0018 N·m/N` | Estimativa (com estator) | **Medir na Bancada 1** (crítico para dimensionar aletas!) |
 | `rollVaneCoeff` ($k_{\text{vane}}$) | Eficácia de binário das 2 aletas / (empuxo·rad) | `0.012 N·m/(N·rad)` | Estimativa aerodinâmica | **Medir na Bancada 1 / 2** (garantir margem $\ge 2\times k_Q$) |

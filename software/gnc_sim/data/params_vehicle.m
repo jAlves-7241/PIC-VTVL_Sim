@@ -3,7 +3,7 @@ function P = params_vehicle(overrides)
 %   P = PARAMS_VEHICLE() devolve os parâmetros físicos nominais da planta.
 %   P = PARAMS_VEHICLE(overrides) aplica campos de uma struct opcional (ex.:
 %   struct("mass", 1.30, "yCG", 0.401)) e recalcula automaticamente todas as
-%   grandezas derivadas (weight, leverTVC, footPosBody).
+%   grandezas derivadas (weight, leverTVC, vbatVoc0, footPosBody).
 %
 %   Esta estrutura representa a planta física REAL na simulação (separada de
 %   FSW.Nom para permitir ensaios honestos de robustez quando massa/CG variam).
@@ -25,12 +25,24 @@ function P = params_vehicle(overrides)
     Izz = 0.0050;
     P.inertia = diag([Ixx, Iyy, Izz]);
 
-    % --- Propulsão Elétrica (EDF 70 mm 6S) e Bateria ---
-    P.vbatNom        = 22.8;            % [V]     tensão nominal 6S em carga
-    P.vbatFull       = 24.0;            % [V]     tensão em circuito aberto
-    P.vbatInternalR  = 0.0;             % [Ohm]   >0 (ex.: 0.04) para futuro modelo de queda de tensão
+    % --- Bateria 6S LiPo (Descarga, Queda de Tensão e Escala de Impulsão) ---
+    P.enableBatteryModel  = false;      % [-]     false = tensão fixa vbatNom; true = modelo 6S dinâmico
+    P.vbatNom             = 22.8;       % [V]     tensão nominal 6S em carga (3.8 V/célula)
+    P.vbatFull            = 25.2;       % [V]     tensão em circuito aberto a 100% SoC (4.2 V/célula)
+    P.vbatMin             = 18.0;       % [V]     limite inferior físico de tensão (3.0 V/célula)
+    P.vbatCapAh           = 1.50;       % [Ah]    capacidade nominal da bateria 6S (1500 mAh)
+    P.vbatSoc0            = 1.00;       % [-]     estado de carga inicial SoC_0 (0..1)
+    P.vbatInternalR       = 0.04;       % [Ohm]   resistência interna do pack 6S + cablagem (0.03-0.05)
+    P.vbatTau             = 0.02;       % [s]     constante de tempo de polarização da bateria
+    P.vbatCurrentMax      = 85.0;       % [A]     corrente de pico da EDF a T_max (calibrar Bancada 1)
+    P.vbatCurrentAvionics = 1.5;        % [A]     consumo base de aviónica, FC, sensores e servos
+    P.vbatThrustExp       = 2.0;        % [-]     expoente p_v de escala de impulsão (1.8-2.0, Bancada 1)
+    P.vbatSocBp           = [0.00, 0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90, 1.00]; % [-] breakpoints SoC
+    P.vbatVocTable        = [19.80, 21.18, 21.96, 22.38, 22.62, 22.80, 23.04, 23.34, 23.70, 24.12, 24.66, 25.20]; % [V] curva OCV 6S
+
+    % --- Propulsão Elétrica (EDF 70 mm 6S) ---
     P.airDensityRef  = 1.225;           % [kg/m^3] massa volúmica de referência ISA (rho_0)
-    P.thrustMax      = 2.60 * P.g * 0.85 * (22.8 / 25.0)^2; % [N] (~18.02 N instalados @ rho_0)
+    P.thrustMax      = 2.60 * P.g * 0.85 * (P.vbatNom / 25.0)^2; % [N] (~18.02 N instalados @ rho_0, vbatNom)
     P.edfTau         = 0.10;            % [s]     constante de tempo 1.ª ordem EDF + ESC
     P.edfTorqueCoeff = 0.0018;          % [N*m/N] contra-torque residual líquido k_Q
     P.rotorInertia   = 1.2e-5;          % [kg*m^2] inércia polar do rotor da EDF
@@ -73,9 +85,10 @@ function P = params_vehicle(overrides)
         end
     end
 
-    % --- Grandezas Derivadas (sempre coerentes com mass, yCG, yTVC, footRadius) ---
+    % --- Grandezas Derivadas (sempre coerentes com mass, yCG, yTVC, footRadius, vbatSoc0) ---
     P.weight   = P.mass * P.g;
     P.leverTVC = P.yCG - P.yTVC;
+    P.vbatVoc0 = interp1(P.vbatSocBp, P.vbatVocTable, min(max(P.vbatSoc0, 0.0), 1.0), "linear");
     ang = deg2rad(P.legAnglesDeg(:).');
     P.footPosBody = [ ...
         P.footRadius * cos(ang); ...
