@@ -1,98 +1,133 @@
-function [simOut, data] = run_sim(P, C, simCfg, refInput, options)
-%RUN_SIM Executa andorinha_6dof.slx com referencia externa (Dataset) e extrai sinais.
-%   [simOut, data] = RUN_SIM(P, C, simCfg, refInput) alimenta as 4 Root Inports
-%   de andorinha_6dof.slx (h_ref, x_ref, y_ref, psi_ref) via setExternalInput e
-%   devolve os sinais registados diretamente das Outports do modelo.
+function [simOut, data] = run_sim(P, S, FSW, E, SimCfg, refInput, enable3D)
+%RUN_SIM Executa a simulação 6-DoF modular do Andorinha (andorinha_sim_top.slx).
+%   [simOut, data] = RUN_SIM(P, S, FSW, E, SimCfg, refInput, enable3D)
 %
-%   Opcoes Name=Value:
-%     Enable3D (logical) : ativa janela Animacao_3D_6DoF (default = true)
+%   Todos os parâmetros são injetados em memória via Simulink.SimulationInput
+%   sem alterar os ficheiros em disco (seguro para varrimentos e Monte Carlo).
 
-    arguments
-        P (1,1) struct
-        C (1,1) struct
-        simCfg (1,1) struct
-        refInput (1,1) Simulink.SimulationData.Dataset
-        options.Enable3D (1,1) logical = true
+    if nargin < 7 || isempty(enable3D)
+        enable3D = true;
     end
 
     gncRoot = fileparts(fileparts(mfilename("fullpath")));
-    addpath(fullfile(gncRoot, "data"), fullfile(gncRoot, "models"), ...
-        fullfile(gncRoot, "scenarios"), fullfile(gncRoot, "tools"));
+    folders = [ ...
+        fullfile(gncRoot, "data"), ...
+        fullfile(gncRoot, "models"), ...
+        fullfile(gncRoot, "models", "plant"), ...
+        fullfile(gncRoot, "models", "sensors"), ...
+        fullfile(gncRoot, "models", "fsw"), ...
+        fullfile(gncRoot, "scenarios"), ...
+        fullfile(gncRoot, "tools")];
+    for k = 1:numel(folders)
+        if isfolder(folders(k))
+            addpath(folders(k));
+        end
+    end
 
     workDir = fullfile(gncRoot, "work");
     if isfolder(workDir)
         Simulink.fileGenControl("set", CacheFolder=workDir, CodeGenFolder=workDir);
     end
 
-    modelName = "andorinha_6dof";
-    modelPath = fullfile(gncRoot, "models", modelName + ".slx");
-    if ~isfile(modelPath)
-        error("Modelo Simulink nao encontrado: %s", modelPath);
-    end
+    modelName = "andorinha_sim_top";
 
-    % Disponibiliza P, C, simCfg e refInput no Workspace para poder clicar "Run" no Simulink
-    assignin("base", "P", P);
-    assignin("base", "C", C);
-    assignin("base", "simCfg", simCfg);
+    % Manter Base Workspace sem cópias em conflito com o Data Dictionary
+    evalin("base", "clear P S FSW E SimCfg NAV_MODE GUID_MODE CTRL_MODE");
     assignin("base", "refInput", refInput);
 
+    % Configurar SimulationInput (sobrepõe andorinha_dict.sldd apenas em memória)
     simIn = Simulink.SimulationInput(char(modelName));
-    simIn = simIn.setVariable("P", P);
-    simIn = simIn.setVariable("C", C);
-    simIn = simIn.setVariable("simCfg", simCfg);
-    simIn = simIn.setExternalInput(refInput);
-    if options.Enable3D
-        simIn = simIn.setBlockParameter(char(modelName + "/Animacao_3D_6DoF"), "u8", "on");
+    simIn = setVariable(simIn, "P",         P);
+    simIn = setVariable(simIn, "S",         S);
+    simIn = setVariable(simIn, "FSW",       FSW);
+    simIn = setVariable(simIn, "E",         E);
+    simIn = setVariable(simIn, "SimCfg",    SimCfg);
+    simIn = setVariable(simIn, "NAV_MODE",  SimCfg.navMode);
+    simIn = setVariable(simIn, "GUID_MODE", SimCfg.guidMode);
+    simIn = setVariable(simIn, "CTRL_MODE", SimCfg.ctrlMode);
+    simIn = setExternalInput(simIn, refInput);
+
+    animBlock = char(modelName + "/Viz_and_Logging/Animacao_3D_6DoF");
+    if enable3D
+        simIn = setBlockParameter(simIn, animBlock, "u8", "on");
     else
-        simIn = simIn.setBlockParameter(char(modelName + "/Animacao_3D_6DoF"), "u8", "off");
+        simIn = setBlockParameter(simIn, animBlock, "u8", "off");
     end
+
     simOut = sim(simIn);
 
-    % Outports: 1:Xe, 2:Euler_deg, 3:Deltas_deg, 4:T_real, 5:h_ref, 6:T_cmd, 7:vento, 8:ref
-    yout = simOut.yout;
-    t = yout{1}.Values.Time(:);
+    % Extrair sinais estruturados das 4 Outports de Bus do modelo principal:
+    %   yout{1}: out_plant (PlantStateBus)
+    %   yout{2}: out_nav   (NavStateBus)
+    %   yout{3}: out_guid  (GuidanceCmdBus)
+    %   yout{4}: out_act   (ActuatorCmdBus)
+    plant = simOut.yout{1}.Values;
+    nav   = simOut.yout{2}.Values;
+    guid  = simOut.yout{3}.Values;
+    act   = simOut.yout{4}.Values;
+
+    t = plant.Xe.Time(:);
     n = numel(t);
 
-    Xe = squeeze_to_rows(yout{1}.Values.Data, n);
-    eulerDeg = squeeze_to_rows(yout{2}.Values.Data, n);
-    deltasDeg = squeeze_to_rows(yout{3}.Values.Data, n);
-    tReal = reshape(squeeze(yout{4}.Values.Data), n, 1);
-    hRef = reshape(squeeze(yout{5}.Values.Data), n, 1);
-    tCmd = reshape(squeeze(yout{6}.Values.Data), n, 1);
-    vento = squeeze_to_rows(yout{7}.Values.Data, n);
+    Xe         = to_rows(plant.Xe.Data, n);
+    Ve         = to_rows(plant.Ve.Data, n);
+    eulerDeg   = rad2deg(to_rows(plant.euler.Data, n));
+    deltasDeg  = rad2deg(to_rows(plant.deltas_real.Data, n));
+    tReal      = reshape(squeeze(plant.T_real.Data), n, 1);
+    legForcesZ = to_rows(plant.leg_forces_z.Data, n);
+    windNed    = to_rows(plant.wind_ned.Data, n);
 
-    % Referencias reais consumidas pelo Controlador (registadas em out_ref)
-    refMat = squeeze_to_rows(yout{8}.Values.Data, n);
-    hRef = refMat(1, :).';
-    xRef = refMat(2, :).';
-    yRef = refMat(3, :).';
-    psiRefDeg = rad2deg(refMat(4, :).');
+    % Alinhar sinais discretos do FSW (50/400 Hz) com o vetor de tempo da planta
+    posRef = to_rows(resample_ts(guid.pos_ref_ned, t), n);
+    psiRef = reshape(resample_ts(guid.psi_ref, t), n, 1);
+    tCmd   = reshape(resample_ts(act.T_cmd, t), n, 1);
 
-    allFinite = all(isfinite(Xe(:))) && all(isfinite(eulerDeg(:))) && ...
-                all(isfinite(deltasDeg(:))) && all(isfinite(tReal(:))) && ...
-                all(isfinite(tCmd(:))) && all(isfinite(vento(:))) && ...
-                all(isfinite(refMat(:)));
+    altCg   = -Xe(3, :).';
+    altAgl  = altCg - P.yCG;
+    hCgRef  = -posRef(3, :).';
+    hAglRef = hCgRef - P.yCG;
 
-    data = struct( ...
-        "t", t, ...
-        "Xe", Xe, ...
-        "alt", -Xe(3, :).', ...
-        "hRef", hRef, ...
-        "xRef", xRef, ...
-        "yRef", yRef, ...
-        "psiRefDeg", psiRefDeg, ...
-        "eulerDeg", eulerDeg, ...
-        "deltasDeg", deltasDeg, ...
-        "tReal", tReal, ...
-        "tCmd", tCmd, ...
-        "vento", vento, ...
-        "allFinite", allFinite ...
-    );
+    allFinite = all(isfinite(Xe(:))) && all(isfinite(Ve(:))) && ...
+                all(isfinite(eulerDeg(:))) && all(isfinite(deltasDeg(:))) && ...
+                all(isfinite(tReal(:))) && all(isfinite(tCmd(:)));
+
+    data.t          = t;
+    data.Xe         = Xe;
+    data.Ve         = Ve;
+    data.altCg      = altCg;
+    data.altAgl     = altAgl;
+    data.hCgRef     = hCgRef;
+    data.hAglRef    = hAglRef;
+    data.xRef       = posRef(1, :).';
+    data.yRef       = posRef(2, :).';
+    data.psiRefDeg  = rad2deg(psiRef);
+    data.eulerDeg   = eulerDeg;
+    data.deltasDeg  = deltasDeg;
+    data.tReal      = tReal;
+    data.tCmd       = tCmd;
+    data.legForcesZ = legForcesZ;
+    data.windNed    = windNed;
+    data.nav        = nav;
+    data.allFinite  = allFinite;
 end
 
-function M = squeeze_to_rows(rawData, nSamples)
+function M = to_rows(rawData, nSamples)
     M = squeeze(rawData);
     if size(M, 2) ~= nSamples
         M = M.';
+    end
+end
+
+function vals = resample_ts(tsObj, tTarget)
+    % Interpolação em patamar (ZOH) para sinais discretos do FSW
+    tSrc = tsObj.Time(:);
+    raw  = squeeze(tsObj.Data);
+    if isvector(raw)
+        vals = interp1(tSrc, double(raw(:)), tTarget, "previous", "extrap");
+    else
+        if size(raw, 1) ~= numel(tSrc)
+            raw = raw.';
+        end
+        vals = interp1(tSrc, double(raw), tTarget, "previous", "extrap");
     end
 end

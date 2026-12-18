@@ -1,62 +1,70 @@
-function [refInput, stages] = build_flight_reference(simCfg, options)
-%BUILD_FLIGHT_REFERENCE Gera Dataset de referencia externa para andorinha_6dof.slx.
-%   [refInput, stages] = BUILD_FLIGHT_REFERENCE(simCfg) gera a missao unificada
-%   de 4 fases (descolagem -> rajada + recuperacao -> zigzag limpo -> zigzag
-%   com perturbacoes + recuperacao final).
+function [refInput, stages] = build_flight_reference(SimCfg, P, FSW, mode)
+%BUILD_FLIGHT_REFERENCE Gera um Dataset de trajetória suave no formato MissionCmdBus.
+%   [refInput, stages] = BUILD_FLIGHT_REFERENCE(SimCfg, P, FSW, mode)
 %
-%   Opcoes Name=Value:
-%     Mode : "mission" (default, 4 fases) ou "hover" (apenas descolagem/degraus)
+%   Modos:
+%     "mission" (omissão) : ensaio de 4 fases (descolagem -> rajada -> zigzag limpo -> zigzag com vento)
+%     "hover"             : descolagem + degrau lateral/orientação opcional
+%
+%   Nota de coordenadas:
+%     O solo físico está em z_n = 0, logo o CG em repouso vertical fica em z = -P.yCG.
+%     A altura pretendida dos pés h_AGL corresponde à cota CG z_ref = -(h_AGL + P.yCG).
 
-    arguments
-        simCfg (1,1) struct
-        options.Mode (1,1) string {mustBeMember(options.Mode, ["mission", "hover"])} = "mission"
-    end
+    if nargin < 2 || isempty(P),    P   = params_vehicle(); end
+    if nargin < 3 || isempty(FSW),  FSW = params_fsw(P);    end
+    if nargin < 4 || isempty(mode), mode = "mission";       end
+    mode = string(mode);
 
-    dt = simCfg.stepSize;
-    t = (0:dt:simCfg.stopTime).';
-    n = numel(t);
+    dt = FSW.Rates.Ts_slow; % Grelha de atualização a 50 Hz do Guidance
+    t  = (0:dt:SimCfg.stopTime).';
+    n  = numel(t);
 
-    % 1. Altitude suave: degrau -> limitador de velocidade -> filtro 1a ordem + h0
-    h0 = -simCfg.initPosNed(3);
-    dhTarget = (simCfg.hoverAlt - h0) * double(t >= simCfg.takeoffTime);
-    dhRate = apply_rate_limit(dhTarget, simCfg.climbRateMax, dt);
+    % 1. Perfil suave de altitude (altura AGL dos pés -> cota CG em NED)
+    hAgl0    = max(0.0, -SimCfg.initPosNed(3) - P.yCG);
+    dhTarget = (SimCfg.hoverAltAgl - hAgl0) * double(t >= SimCfg.takeoffTime);
+    dhRate   = apply_rate_limit(dhTarget, SimCfg.climbRateMax, dt);
+    dhSmooth = first_order_smooth(dhRate, SimCfg.refAltTau, dt);
 
-    dhSmooth = zeros(n, 1);
-    if simCfg.refAltTau > 0
-        alpha = exp(-dt / simCfg.refAltTau);
-        for k = 2:n
-            dhSmooth(k) = alpha * dhSmooth(k-1) + (1 - alpha) * dhRate(k-1);
-        end
-    else
-        dhSmooth = dhRate;
-    end
-    hRef = h0 + dhSmooth;
+    hAglRef = hAgl0 + dhSmooth;
+    zCgRef  = -(hAglRef + P.yCG);
 
-    % 2. Referencia horizontal (X, Y) e Roll Axial (psi)
-    stages = struct( ...
-        "hoverCheck", [5.2, 6.0], ...
-        "gust",       [simCfg.gustStart, simCfg.gustEnd], ...
-        "gustRecov",  [9.5, 10.5], ...
-        "cleanTraj",  [10.5, 15.5], ...
-        "pertTraj",   [15.5, 20.5], ...
-        "finalRecov", [21.0, simCfg.stopTime] ...
-    );
+    % 2. Trajetória horizontal (X, Y) e Roll Axial (psi)
+    stages.hoverCheck = [5.2,  6.0];
+    stages.gustRecov  = [9.5, 10.5];
+    stages.cleanTraj  = [10.5, 15.5];
+    stages.pertTraj   = [15.5, 20.5];
+    stages.finalRecov = [21.0, SimCfg.stopTime];
 
-    if options.Mode == "mission"
+    if mode == "mission"
         [xRef, yRef] = build_zigzag_xy(t, stages.cleanTraj(1), stages.pertTraj(2));
         psiRef = zeros(n, 1);
     else
-        stepLat = double(t >= simCfg.targetStepTime);
-        xRef = apply_rate_limit(simCfg.targetX * stepLat, simCfg.horizSpeedMax, dt);
-        yRef = apply_rate_limit(simCfg.targetY * stepLat, simCfg.horizSpeedMax, dt);
-        psiRef = simCfg.targetPsiRad * stepLat;
+        stepLat = double(t >= SimCfg.targetStepTime);
+        xRef   = apply_rate_limit(SimCfg.targetX * stepLat, SimCfg.horizSpeedMax, dt);
+        yRef   = apply_rate_limit(SimCfg.targetY * stepLat, SimCfg.horizSpeedMax, dt);
+        psiRef = SimCfg.targetPsiRad * stepLat;
     end
 
-    refInput = make_ref_input(t, hRef, xRef, yRef, psiRef);
+    % 3. Feedforward simples de velocidade (aceleração FF a zero para seguimento suave)
+    posRefNed = [xRef, yRef, zCgRef];
+    velRefNed = [ ...
+        gradient(xRef, dt), ...
+        gradient(yRef, dt), ...
+        gradient(zCgRef, dt) ...
+    ];
+    accRefNed = zeros(n, 3);
+
+    % 4. Sinais de arming e lançamento (desarmado na rampa até takeoffTime)
+    armCmd    = (t >= SimCfg.takeoffTime);
+    launchCmd = (t >= SimCfg.takeoffTime);
+    abortCmd  = false(n, 1);
+    gcsLinkOk = true(n, 1);
+
+    refInput = make_ref_input(t, posRefNed, velRefNed, accRefNed, psiRef, ...
+        armCmd, launchCmd, abortCmd, gcsLinkOk);
 end
 
 function [xRef, yRef] = build_zigzag_xy(t, tStart, tEnd)
-    % Zigzag simetrico: metade limpa (10..15 s) + metade perturbada (15..20 s)
     wp = [ ...
         0.00,  0.00; ...
         0.30,  0.50; ...
@@ -73,8 +81,8 @@ function [xRef, yRef] = build_zigzag_xy(t, tStart, tEnd)
     xRaw = interp1(sWp, wp(:, 1), s, "linear");
     yRaw = interp1(sWp, wp(:, 2), s, "linear");
 
-    % Suaviza os cantos do zigzag mantendo o inicio/fim exatos
-    dt = t(2) - t(1);
+    % Suavizar os cantos do zigzag mantendo exatamente o início e o fim
+    dt  = t(2) - t(1);
     win = max(3, round(0.9 / dt));
     xRef = smoothdata(xRaw, "gaussian", win);
     yRef = smoothdata(yRaw, "gaussian", win);
@@ -89,7 +97,20 @@ function y = apply_rate_limit(u, rateMax, dt)
     y(1) = u(1);
     maxStep = abs(rateMax) * dt;
     for k = 2:numel(u)
-        delta = u(k) - y(k-1);
-        y(k) = y(k-1) + min(max(delta, -maxStep), maxStep);
+        delta = u(k) - y(k - 1);
+        y(k) = y(k - 1) + min(max(delta, -maxStep), maxStep);
+    end
+end
+
+function y = first_order_smooth(u, tau, dt)
+    if tau <= 0
+        y = u;
+        return;
+    end
+    y = zeros(size(u));
+    y(1) = u(1);
+    alpha = exp(-dt / tau);
+    for k = 2:numel(u)
+        y(k) = alpha * y(k - 1) + (1 - alpha) * u(k - 1);
     end
 end
