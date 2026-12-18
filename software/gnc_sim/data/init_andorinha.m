@@ -1,172 +1,98 @@
-function [P, C, simCfg, refInput] = init_andorinha()
-%INIT_ANDORINHA Carrega parametros do Andorinha VTVL (Veiculo, PID, Cenario) e refInput.
-%   Basta correr este script (ou chamar [P, C, simCfg, refInput] = init_andorinha())
-%   antes de clicar em "Run" no modelo Simulink andorinha_6dof.slx.
+function [P, S, FSW, E, SimCfg, refInput] = init_andorinha()
+%INIT_ANDORINHA Carrega todos os parâmetros modulares e sincroniza andorinha_dict.sldd.
+%   Corre automaticamente ao abrir o projeto AndorinhaGNC.prj, ou manualmente
+%   antes de clicar em "Run" no modelo Simulink andorinha_sim_top.slx.
 %
-%   Separacao de estruturas:
-%     P        : Parametros reais da planta fisica (perturbaveis em ensaios de robustez)
-%     C        : Ganhos e modelo nominal interno do controlador (fixos quando P varia)
-%     simCfg   : Configuracao de simulacao, condicoes iniciais, referencias e vento
-%     refInput : Dataset de referencia externa (h_ref, x_ref, y_ref, psi_ref) para as Inports
-%
-%   Convencao de eixos (Aerospace Blockset 6DOF / NED):
-%     +X_b : transversal 1 (Norte quando psi = 0) -> angulo phi (Tilt X)
-%     +Y_b : transversal 2 (Este  quando psi = 0) -> angulo theta (Tilt Y)
-%     +Z_b : longitudinal para o bocal (para baixo) -> angulo psi (Roll Axial)
-%     Altitude positiva: h = -Xe(3)
+%   Estruturas devolvidas:
+%     P        : Parâmetros físicos reais do veículo (sincronizados com o ICD)
+%     S        : Parâmetros de sensores multi-taxa (ruído, bias, vibração)
+%     FSW      : Software de bordo (Taxas, Modelo Nominal, Nav, Guid, Ctrl)
+%     E        : Ambiente (Ar, Vento, Rajadas, Turbulência e Solo 3 Pernas)
+%     SimCfg   : Passo de simulação, condições iniciais, cenário e seletores de variante
+%     refInput : Dataset externo por omissão (MissionCmdBus)
 
-    % =========================================================================
-    % 1. PARAMETROS FISICOS DO VEICULO (Estimativas preliminares — ver ICD)
-    % =========================================================================
-    g = 9.80665;                        % [m/s^2] gravidade
-    mass = 1.20;                        % [kg] massa total estimada (teto 1.30 kg)
-    yCG = 0.431;                        % [m] altura do CG acima do solo
-    cgOffsetXY = [0.0; 0.0];            % [m] excentricidade lateral do CG [x; y]
-    yTVC = 0.240;                       % [m] altura do pivo da gimbal TVC
-    leverTVC = yCG - yTVC;              % [m] braco de momento L_TVC (~0.191 m)
-
-    % Inercias no CG [kg*m^2] (atualizar diretamente a partir do CAD)
-    Ixx = 0.072;
-    Iyy = 0.072;
-    Izz = 0.0050;
-
-    % Propulsao Eletrica (EDF 70 mm 6S)
-    thrustMax = 2.60 * g * 0.85 * (22.8 / 25.0)^2; % [N] (~18.0 N instalados @ 22.8 V)
-    edfTau = 0.10;                      % [s] constante de tempo 1a ordem EDF + ESC
-    edfTorqueCoeff = 0.0018;            % [N*m/N] contra-torque liquido residual (c/ estator)
-    rotorH = 1.2e-5 * 2700.0;           % [N*m*s] momento angular tipico do rotor em hover
-
-    % Gimbal TVC (2 eixos) e Aletas Internas de Roll (semi-finais)
-    tvcLimitNom = deg2rad(5.0);         % [rad] limite nominal de controlo (+/- 5 deg)
-    tvcLimitMech = deg2rad(10.0);       % [rad] batente mecanico (+/- 10 deg)
-    rollVaneLimit = deg2rad(20.0);      % [rad] limite das 2 aletas internas (+/- 20 deg)
-    rollVaneCoeff = 0.012;              % [N*m/(N*rad)] eficacia de binario das aletas
-    servoTau = 0.030;                   % [s] constante de tempo do servo
-    servoRateLimit = deg2rad(600.0);    % [rad/s] velocidade maxima do servo (~0.10 s/60 deg)
-
-    % Arrasto Aerodinamico Linearizado (para hover / baixas velocidades) e Solo
-    dragLinear = [0.22; 0.22; 0.10];    % [N/(m/s)] arrasto lateral e axial
-    rotDamping = [0.008; 0.008; 0.0015];% [N*m/(rad/s)] amortecimento angular
-    groundK = 1500.0;                   % [N/m] rigidez vertical do trem de aterragem
-    groundC = 120.0;                    % [N*s/m] amortecimento vertical (RC4WD)
-    groundLatC = 35.0;                  % [N*s/m] atrito lateral no solo
-
-    P = struct( ...
-        "g", g, ...
-        "mass", mass, ...
-        "weight", mass * g, ...
-        "yCG", yCG, ...
-        "cgOffsetXY", cgOffsetXY, ...
-        "yTVC", yTVC, ...
-        "leverTVC", leverTVC, ...
-        "inertia", diag([Ixx, Iyy, Izz]), ...
-        "thrustMax", thrustMax, ...
-        "edfTau", edfTau, ...
-        "edfTorqueCoeff", edfTorqueCoeff, ...
-        "rotorH", rotorH, ...
-        "tvcLimitNom", tvcLimitNom, ...
-        "tvcLimitMech", tvcLimitMech, ...
-        "rollVaneLimit", rollVaneLimit, ...
-        "rollVaneCoeff", rollVaneCoeff, ...
-        "servoTau", servoTau, ...
-        "servoRateLimit", servoRateLimit, ...
-        "dragLinear", dragLinear, ...
-        "rotDamping", rotDamping, ...
-        "groundK", groundK, ...
-        "groundC", groundC, ...
-        "groundLatC", groundLatC ...
-    );
-
-    % =========================================================================
-    % 2. CONTROLADOR PID DISCRETO (400 Hz) E MODELO NOMINAL INTERNO
-    % =========================================================================
-    C = struct( ...
-        ... % Modelo nominal conhecido pelo controlador (independente de P)
-        "g", g, ...
-        "nomWeight", mass * g, ...
-        "nomThrustMax", thrustMax, ...
-        "nomLeverTVC", leverTVC, ...
-        "nomEdfTorqueCoeff", edfTorqueCoeff, ...
-        "nomRollVaneCoeff", rollVaneCoeff, ...
-        "nomTvcLimitNom", tvcLimitNom, ...
-        "nomRollVaneLimit", rollVaneLimit, ...
-        ... % Malha 1: Altitude (h_ref - h -> Delta Thrust [N])
-        "altP", 5.0, ...
-        "altI", 1.5, ...
-        "altD", 4.0, ...
-        "altN", 20.0, ...
-        ... % Malha 2: Posicao Horizontal (x,y -> inclinacao ref phi, theta)
-        "posP", 1.2, ...
-        "posI", 0.20, ...
-        "posD", 1.6, ...
-        "posN", 10.0, ...
-        "maxTiltRad", deg2rad(12.0), ...
-        ... % Malha 3a: Atitude -> Taxa Angular desejada (Ganho P)
-        "attTiltP", 5.5, ...
-        "attRollP", 3.5, ...
-        "rateLimitTilt", deg2rad(120.0), ...
-        "rateLimitRoll", deg2rad(90.0), ...
-        ... % Malha 3b: Taxas Angulares -> Momentos [Mx; My; Mz]
-        "rateTiltP", 11.0 * Ixx, ...
-        "rateTiltI", 4.0 * Ixx, ...
-        "rateTiltD", 0.25 * Ixx, ...
-        "rateRollP", 9.0 * Izz, ...
-        "rateRollI", 3.5 * Izz, ...
-        "rateRollD", 0.15 * Izz, ...
-        "rateN", 60.0, ...
-        "maxMomentTilt", 0.50, ...      % [N*m] saturacao momento pitch/yaw
-        "maxMomentRoll", 0.10, ...      % [N*m] saturacao momento roll axial
-        ... % Alocacao (Mixer 1/T): Thrust minimo p/ normalizacao segura
-        "minThrustAlloc", 0.40 * mass * g ...
-    );
-
-    % =========================================================================
-    % 3. CENARIO DE ENSAIO (Condicoes Iniciais, Referencias e Vento)
-    % =========================================================================
-    simCfg = struct( ...
-        "stopTime", 22.5, ...
-        "stepSize", 0.0025, ...             % [s] 400 Hz (passo fixo e taxa PID)
-        ... % Condicoes iniciais da planta (NED / Body)
-        "initPosNed", [0.0; 0.0; 0.0], ...  % [m] posicao inicial [N; E; D]
-        "initVelBody", [0.0; 0.0; 0.0], ... % [m/s] velocidade inicial no corpo
-        "initEulerRad", [0.0; 0.0; 0.0], ...% [rad] atitude inicial [phi; theta; psi]
-        "initOmegaBody", [0.0; 0.0; 0.0], ...% [rad/s] taxas iniciais [p; q; r]
-        ... % Referencias de voo
-        "takeoffTime", 0.2, ...             % [s] instante de inicio da descolagem
-        "hoverAlt", 3.0, ...                % [m] altitude alvo de hover
-        "climbRateMax", 1.2, ...            % [m/s] velocidade maxima de subida
-        "horizSpeedMax", 0.5, ...           % [m/s] velocidade maxima referencia lateral X/Y
-        "refAltTau", 0.60, ...              % [s] suavizacao da referencia de altitude
-        "targetStepTime", 4.0, ...          % [s] instante de degrau X, Y, Psi (modo hover)
-        "targetX", 0.0, ...                 % [m] referencia Norte X (modo hover)
-        "targetY", 0.0, ...                 % [m] referencia Este Y (modo hover)
-        "targetPsiRad", 0.0, ...            % [rad] referencia Roll Axial psi (modo hover)
-        ... % Vento e Perturbacoes (Base constante + Rajada + Turbulencia temporizada)
-        "windBaseNed", [0.0; 0.0; 0.0], ... % [m/s] vento medio constante [N; E; D]
-        "gustStart", 6.0, ...               % [s] inicio da rajada lateral isolada
-        "gustEnd", 7.7, ...                 % [s] fim da rajada lateral isolada
-        "gustTau", 0.25, ...                % [s] constante de tempo da rajada
-        "gustVecNed", [2.0; 2.5; 0.0], ...  % [m/s] rajada obliqua [N; E; D] (~3.2 m/s)
-        "windTurbStart", 15.5, ...          % [s] inicio das perturbacoes aleatorias (fase 4)
-        "windTurbStd", [1.1; 1.1; 0.20], ...% [m/s] desvio padrao turbulencia media (0 = off)
-        "windTurbTs", 0.35, ...             % [s] periodo de correlacao das rajadas aleatorias
-        "windTurbSeed", [23341; 23342; 23343] ... % sementes [N; E; D]
-    );
-
-    % Dataset de referencia externa por omissao (missao unificada) para "Run" no Simulink
-    gncRoot = fileparts(fileparts(mfilename("fullpath")));
-    toolsDir = fullfile(gncRoot, "tools");
-    if isfolder(toolsDir)
-        addpath(toolsDir);
+    % Garantir que todas as pastas do projeto estão no path do MATLAB
+    dataDir = fileparts(mfilename("fullpath"));
+    gncRoot = fileparts(dataDir);
+    folders = [ ...
+        fullfile(gncRoot, "data"), ...
+        fullfile(gncRoot, "models"), ...
+        fullfile(gncRoot, "models", "plant"), ...
+        fullfile(gncRoot, "models", "sensors"), ...
+        fullfile(gncRoot, "models", "fsw"), ...
+        fullfile(gncRoot, "scenarios"), ...
+        fullfile(gncRoot, "tools")];
+    for k = 1:numel(folders)
+        if isfolder(folders(k))
+            addpath(folders(k));
+        end
     end
-    refInput = build_flight_reference(simCfg);
 
-    % Se corrido sem argumentos de saida (ex.: botao Run / arranque do projeto), coloca no Workspace
+    % Garantir que andorinha_dict.sldd existe com os 7 contratos Simulink.Bus
+    dictPath = fullfile(dataDir, "andorinha_dict.sldd");
+    if ~isfile(dictPath)
+        define_buses(dictPath);
+    end
+
+    % 1. Carregar estruturas modulares
+    P   = params_vehicle();
+    S   = params_sensors();
+    FSW = params_fsw(P);
+    E   = params_env();
+
+    % 2. Configuração da simulação e seletores de variante
+    %    O plano do solo está em z_n = 0, logo o CG em repouso está em z = -P.yCG.
+    SimCfg.Ts_sim        = 0.0005;              % [s] 2000 Hz (divisor inteiro de 400/100/50 Hz)
+    SimCfg.stopTime      = 22.5;                % [s] duração da missão padrão
+    SimCfg.initPosNed    = [0.0; 0.0; -P.yCG];  % [m] em repouso vertical nas 3 pernas
+    SimCfg.initVelBody   = [0.0; 0.0; 0.0];     % [m/s]
+    SimCfg.initEulerRad  = [0.0; 0.0; 0.0];     % [rad] [phi; theta; psi]
+    SimCfg.initOmegaBody = [0.0; 0.0; 0.0];     % [rad/s] [p; q; r]
+
+    % Parâmetros de trajetória (modo External_Ref)
+    SimCfg.takeoffTime    = 0.5;                % [s] instante de arming + início de subida
+    SimCfg.hoverAltAgl    = 3.0;                % [m] altura alvo dos pés acima do solo (AGL)
+    SimCfg.climbRateMax   = 1.2;                % [m/s]
+    SimCfg.horizSpeedMax  = 0.5;                % [m/s]
+    SimCfg.refAltTau      = 0.60;               % [s] suavização da referência vertical
+    SimCfg.targetStepTime = 4.0;                % [s] instante de degrau lateral (modo hover)
+    SimCfg.targetX        = 0.0;                % [m]
+    SimCfg.targetY        = 0.0;                % [m]
+    SimCfg.targetPsiRad   = 0.0;                % [rad]
+
+    % Seletores de Variante ativos (0 = Baseline atual)
+    %   navMode  : 0 = Ideal_GroundTruth | 1 = PreFilter_Mahony_LinearKF (Fase C)
+    %   guidMode : 0 = External_Ref      | 1 = Stateflow_FSM_Flare (Fase D)
+    %   ctrlMode : 0 = Cascaded_PID_Vel  | 1 = LQI_Multivariable (Fase D)
+    SimCfg.navMode  = 0;
+    SimCfg.guidMode = 0;
+    SimCfg.ctrlMode = 0;
+
+    % 3. Gerar referência externa por omissão (grelha de 50 Hz do Guidance)
+    refInput = build_flight_reference(SimCfg, P, FSW);
+
+    % 4. Sincronizar valores no Data Dictionary (fonte única de verdade p/ todos os modelos)
+    sync_params_to_dict(dictPath, P, S, FSW, E, SimCfg);
+
+    % 5. Manter Base Workspace limpo de cópias duplicadas (apenas refInput p/ botão "Run")
     if nargout == 0
-        assignin("base", "P", P);
-        assignin("base", "C", C);
-        assignin("base", "simCfg", simCfg);
+        evalin("base", "clear P S FSW E SimCfg NAV_MODE GUID_MODE CTRL_MODE");
         assignin("base", "refInput", refInput);
-        fprintf("Parametros e refInput carregados no Workspace.\n");
+        fprintf("Parâmetros Andorinha VTVL sincronizados em andorinha_dict.sldd (refInput pronto no Workspace).\n");
     end
+end
+
+function sync_params_to_dict(dictPath, P, S, FSW, E, SimCfg)
+    dd = Simulink.data.dictionary.open(dictPath);
+    dData = getSection(dd, "Design Data");
+    assignin(dData, "P", P);
+    assignin(dData, "S", S);
+    assignin(dData, "FSW", FSW);
+    assignin(dData, "E", E);
+    assignin(dData, "SimCfg", SimCfg);
+    assignin(dData, "NAV_MODE",  SimCfg.navMode);
+    assignin(dData, "GUID_MODE", SimCfg.guidMode);
+    assignin(dData, "CTRL_MODE", SimCfg.ctrlMode);
+    saveChanges(dd);
+    close(dd);
 end
