@@ -2,7 +2,7 @@
 
 ## Resumo do *Harness* Principal (`andorinha_sim_top.slx`)
 
-**Função:** Integra em malha fechada os modelos referenciados da planta física (`env_and_plant.slx`), sensores (`sensors_suite.slx`) e software de bordo (`fsw_gnc.slx`), adicionando o atraso explícito de computação da controladora (`FSW_Loop_Delay`) e a visualização/telemetria desacoplada (`Viz_and_Logging`).
+**Função:** Integra em malha fechada os modelos referenciados do ambiente (`environment.slx`), da planta física modular do veículo (`vehicle_plant.slx`), dos sensores (`sensors_suite.slx`) e do software de bordo (`fsw_gnc.slx`), adicionando o atraso explícito de computação da controladora (`FSW_Loop_Delay`) e a visualização/telemetria desacoplada (`Viz_and_Logging`).
 
 | Direção | Porta / Sinal | Tipo | Descrição |
 | :--- | :--- | :--- | :--- |
@@ -17,7 +17,7 @@
 ## Arquitetura Multi-Taxa e Atraso de Malha
 
 O integrador global utiliza passo fixo `ode4` a **2000 Hz** (`SimCfg.Ts_sim = 0.0005 s`), divisor inteiro exato de todas as taxas discretas do software de bordo:
-- **2000 Hz** ($1\times$): Física contínua (`env_and_plant.slx`).
+- **2000 Hz** ($1\times$): Física contínua (`environment.slx` e `vehicle_plant.slx`).
 - **400 Hz** ($5\times$): Malha rápida do `fsw_gnc.slx` e transporte de `SensorBus`.
 - **100 Hz** ($20\times$): LiDAR/Optical Flow, ESC e malhas externas de posição/velocidade.
 - **50 Hz** ($40\times$): Barómetro e *Guidance*.
@@ -48,6 +48,7 @@ $$\mathbf{R}_{\text{3D}} = \begin{bmatrix} 0 & 0 & -1 \\ 0 & 1 & 0 \\ 1 & 0 & 0 
 
 ## Subpastas de Subsistemas
 
-- [`plant/README.md`](./plant/README.md) — `env_and_plant.slx` (Vento, Atuadores, TVC/Roll, Arrasto CP, Giroscópico, Solo 3 Pernas, EOM 6-DoF).
+- [`env/README.md`](./env/README.md) — `environment.slx` (Vento, Rajadas, Turbulência e Massa Volúmica do Ar $\to$ `EnvBus`).
+- [`plant/README.md`](./plant/README.md) — `vehicle_plant.slx` (`actuators_propulsion.slx`, `aerodynamics.slx`, `landing_gear.slx`, `rigid_body_6dof.slx` e biblioteca `plant_components_lib.slx`).
 - [`sensors/README.md`](./sensors/README.md) — `sensors_suite.slx` (IMU, LiDAR/Optical Flow MTF-01P, Barómetro, ESC).
 - [`fsw/README.md`](./fsw/README.md) — `fsw_gnc.slx`, `navigation.slx`, `guidance.slx`, `control.slx` e `mixer_tvc_roll.slx`.

@@ -1,16 +1,21 @@
 function define_buses(dictPath)
-%DEFINE_BUSES Cria os 7 contratos congelados Simulink.Bus em andorinha_dict.sldd.
+%DEFINE_BUSES Cria os 12 contratos congelados Simulink.Bus em andorinha_dict.sldd.
 %   Corre este script sempre que um sinal de Bus for adicionado ou alterado.
 %   Manter as definições em código MATLAB simples facilita a leitura e revisão em Git.
 %
 %   Buses criados (ver software/README.md Secção 5):
-%     1. PlantStateBus   - Estado físico real 6-DoF, força específica, atuadores e vento
-%     2. SensorBus       - Medições dos sensores multi-taxa
-%     3. NavStateBus     - Estado estimado (Ground Truth ou Mahony + KFs)
-%     4. MissionCmdBus   - Comandos do operador / GCS e referências externas
-%     5. GuidanceCmdBus  - Modo de voo, arming e setpoints de posição/velocidade/aceleração
-%     6. WrenchCmdBus    - Impulsão e momentos desejados no corpo (T, Mx, My, Mz)
-%     7. ActuatorCmdBus  - Comandos finais para EDF e servos TVC/Roll
+%     1.  PlantStateBus     - Estado físico real 6-DoF, força específica, atuadores e vento
+%     2.  SensorBus         - Medições dos sensores multi-taxa
+%     3.  NavStateBus       - Estado estimado (Ground Truth ou Mahony + KFs)
+%     4.  MissionCmdBus     - Comandos do operador / GCS e referências externas
+%     5.  GuidanceCmdBus    - Modo de voo, arming e setpoints de posição/velocidade/aceleração
+%     6.  WrenchCmdBus      - Impulsão e momentos desejados no corpo (T, Mx, My, Mz)
+%     7.  ActuatorCmdBus    - Comandos finais para EDF e servos TVC/Roll
+%     8.  EnvBus            - Ambiente externo: vento NED e massa volúmica do ar
+%     9.  PropulsionBus     - Forças/momentos TVC+Roll e estados dos atuadores/bateria
+%     10. AeroLoadsBus      - Arrasto aerodinâmico, momento CP e acoplamento giroscópico
+%     11. GroundLoadsBus    - Forças e momentos de contacto das 3 pernas no solo
+%     12. RigidBodyStateBus - Estados integrados 6-DoF (realimentação sem loop algébrico)
 
     if nargin < 1 || strlength(string(dictPath)) == 0
         dataDir = fileparts(mfilename("fullpath"));
@@ -105,7 +110,7 @@ function define_buses(dictPath)
     });
 
     % -------------------------------------------------------------------------
-    % 7. ActuatorCmdBus (mixer_tvc_roll.slx -> env_and_plant.slx)
+    % 7. ActuatorCmdBus (mixer_tvc_roll.slx -> vehicle_plant.slx)
     % -------------------------------------------------------------------------
     ActuatorCmdBus = make_bus({ ...
         make_elem("T_cmd",  1, "double"),  ... % [N]   Comando de impulsão da EDF
@@ -113,6 +118,58 @@ function define_buses(dictPath)
         make_elem("dy_cmd", 1, "double"),  ... % [rad] Comando do gimbal eixo Y
         make_elem("dr_cmd", 1, "double"),  ... % [rad] Comando das aletas diferenciais de roll
         make_elem("armed",  1, "boolean")  ... % [-]   Sinal mestre de arming
+    });
+
+    % -------------------------------------------------------------------------
+    % 8. EnvBus (environment.slx -> vehicle_plant.slx)
+    % -------------------------------------------------------------------------
+    EnvBus = make_bus({ ...
+        make_elem("wind_ned",    [3 1], "double"), ... % [m/s]    Vento ambiente real em NED
+        make_elem("air_density", 1,     "double")  ... % [kg/m^3] Massa volúmica do ar (rho)
+    });
+
+    % -------------------------------------------------------------------------
+    % 9. PropulsionBus (actuators_propulsion.slx -> aerodynamics & rigid_body_6dof)
+    % -------------------------------------------------------------------------
+    PropulsionBus = make_bus({ ...
+        make_elem("F_TVC",       [3 1], "double"), ... % [N]     Força de impulsão TVC no corpo
+        make_elem("M_TVC",       [3 1], "double"), ... % [N*m]   Momento TVC + aletas + reação rotor
+        make_elem("T_real",      1,     "double"), ... % [N]     Impulsão real da EDF
+        make_elem("deltas_real", [3 1], "double"), ... % [rad]   Posição real [dx; dy; dr]
+        make_elem("rotor_omega", 1,     "double"), ... % [rad/s] Velocidade angular real do rotor
+        make_elem("vbat_real",   1,     "double")  ... % [V]     Tensão real da bateria
+    });
+
+    % -------------------------------------------------------------------------
+    % 10. AeroLoadsBus (aerodynamics.slx -> rigid_body_6dof.slx)
+    % -------------------------------------------------------------------------
+    AeroLoadsBus = make_bus({ ...
+        make_elem("F_aero", [3 1], "double"), ... % [N]   Arrasto linear + quadrático no corpo
+        make_elem("M_aero", [3 1], "double"), ... % [N*m] Momento CP + amortecimento rotacional
+        make_elem("M_gyro", [3 1], "double")  ... % [N*m] Momento giroscópico do rotor EDF
+    });
+
+    % -------------------------------------------------------------------------
+    % 11. GroundLoadsBus (landing_gear.slx -> rigid_body_6dof.slx)
+    % -------------------------------------------------------------------------
+    GroundLoadsBus = make_bus({ ...
+        make_elem("F_ground",     [3 1], "double"), ... % [N]   Força total de contacto das 3 pernas
+        make_elem("M_ground",     [3 1], "double"), ... % [N*m] Momento total de contacto das 3 pernas
+        make_elem("leg_forces_z", [3 1], "double")  ... % [N]   Força normal vertical em cada perna
+    });
+
+    % -------------------------------------------------------------------------
+    % 12. RigidBodyStateBus (rigid_body_6dof.slx -> feedback p/ aero e landing_gear)
+    %     Contém apenas estados integrados (sem feedthrough direto -> 0 loops algébricos)
+    % -------------------------------------------------------------------------
+    RigidBodyStateBus = make_bus({ ...
+        make_elem("Xe",    [3 1], "double"), ... % [m]     Posição do CG em NED (z=0 solo)
+        make_elem("Ve",    [3 1], "double"), ... % [m/s]   Velocidade do CG em NED
+        make_elem("Vb",    [3 1], "double"), ... % [m/s]   Velocidade do CG no corpo
+        make_elem("q",     [4 1], "double"), ... % [-]     Quaternião NED -> Corpo
+        make_elem("euler", [3 1], "double"), ... % [rad]   Ângulos Euler ZYX [phi; theta; psi]
+        make_elem("DCM",   [3 3], "double"), ... % [-]     Matriz de rotação NED -> Corpo
+        make_elem("omega", [3 1], "double")  ... % [rad/s] Taxas angulares no corpo [p; q; r]
     });
 
     % -------------------------------------------------------------------------
@@ -126,13 +183,18 @@ function define_buses(dictPath)
     dData = getSection(dd, "Design Data");
 
     busNames = { ...
-        "PlantStateBus",  PlantStateBus; ...
-        "SensorBus",      SensorBus; ...
-        "NavStateBus",    NavStateBus; ...
-        "MissionCmdBus",  MissionCmdBus; ...
-        "GuidanceCmdBus", GuidanceCmdBus; ...
-        "WrenchCmdBus",   WrenchCmdBus; ...
-        "ActuatorCmdBus", ActuatorCmdBus ...
+        "PlantStateBus",     PlantStateBus; ...
+        "SensorBus",         SensorBus; ...
+        "NavStateBus",       NavStateBus; ...
+        "MissionCmdBus",     MissionCmdBus; ...
+        "GuidanceCmdBus",    GuidanceCmdBus; ...
+        "WrenchCmdBus",      WrenchCmdBus; ...
+        "ActuatorCmdBus",    ActuatorCmdBus; ...
+        "EnvBus",            EnvBus; ...
+        "PropulsionBus",     PropulsionBus; ...
+        "AeroLoadsBus",      AeroLoadsBus; ...
+        "GroundLoadsBus",    GroundLoadsBus; ...
+        "RigidBodyStateBus", RigidBodyStateBus ...
     };
 
     for k = 1:size(busNames, 1)
