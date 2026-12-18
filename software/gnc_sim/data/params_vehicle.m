@@ -28,8 +28,9 @@ function P = params_vehicle()
     % --- Propulsão Elétrica (EDF 70 mm 6S) e Bateria ---
     P.vbatNom        = 22.8;            % [V]     tensão nominal 6S em carga
     P.vbatFull       = 24.0;            % [V]     tensão em circuito aberto
-    P.vbatInternalR  = 0.0;             % [Ohm]   >0 (ex.: 0.03) para ativar queda de tensão
-    P.thrustMax      = 2.60 * P.g * 0.85 * (22.8 / 25.0)^2; % [N] (~18.02 N instalados)
+    P.vbatInternalR  = 0.0;             % [Ohm]   >0 (ex.: 0.04) para futuro modelo de queda de tensão
+    P.airDensityRef  = 1.225;           % [kg/m^3] massa volúmica de referência ISA (rho_0)
+    P.thrustMax      = 2.60 * P.g * 0.85 * (22.8 / 25.0)^2; % [N] (~18.02 N instalados @ rho_0)
     P.edfTau         = 0.10;            % [s]     constante de tempo 1.ª ordem EDF + ESC
     P.edfTorqueCoeff = 0.0018;          % [N*m/N] contra-torque residual líquido k_Q
     P.rotorInertia   = 1.2e-5;          % [kg*m^2] inércia polar do rotor da EDF
@@ -43,6 +44,8 @@ function P = params_vehicle()
     P.tvcMisalignXY  = [0.0; 0.0];      % [rad]   desalinhamento estático de montagem (Monte Carlo)
     P.rollVaneLimit  = deg2rad(20.0);   % [rad]   limite de deflexão das aletas de roll (+/-20 deg)
     P.rollVaneCoeff  = 0.012;           % [N*m/(N*rad)] eficácia de binário das 2 aletas
+    P.rollVaneDrag0  = 0.0;             % [-]     perda estática a delta_r=0 (0 se já no fator 0.85)
+    P.rollVaneDrag2  = 0.35;            % [-]     perda de impulsão induzida (k_D2 * sin^2(delta_r))
     P.servoWn        = 35.0;            % [rad/s] frequência natural de 2.ª ordem dos servos
     P.servoZeta      = 0.70;            % [-]     coeficiente de amortecimento dos servos
     P.servoRateLimit = deg2rad(600.0);  % [rad/s] velocidade angular máxima (~0.10 s/60 deg)

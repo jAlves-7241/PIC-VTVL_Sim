@@ -48,11 +48,15 @@ function [simOut, data] = run_sim(P, S, FSW, E, SimCfg, refInput, enable3D)
     simIn = setVariable(simIn, "CTRL_MODE", SimCfg.ctrlMode);
     simIn = setExternalInput(simIn, refInput);
 
-    animBlock = char(modelName + "/Viz_and_Logging/Animacao_3D_6DoF");
-    if enable3D
-        simIn = setBlockParameter(simIn, animBlock, "u8", "on");
-    else
-        simIn = setBlockParameter(simIn, animBlock, "u8", "off");
+    load_system(modelName);
+    animMatches = find_system(char(modelName), "SearchDepth", 2, "Name", "Animacao_3D_6DoF");
+    if ~isempty(animMatches)
+        animBlock = animMatches{1};
+        if enable3D
+            simIn = setBlockParameter(simIn, animBlock, "u8", "on");
+        else
+            simIn = setBlockParameter(simIn, animBlock, "u8", "off");
+        end
     end
 
     simOut = sim(simIn);

@@ -35,7 +35,7 @@ classdef test_andorinha < matlab.unittest.TestCase
 
     methods (Test)
         function testAllModelsConnectivity(testCase)
-            % Garante 0 linhas desligadas e 0 portas desligadas em todos os 13 modelos .slx
+            % Garante 0 linhas desligadas e 0 portas desligadas em todos os 17 modelos .slx
             models = [ ...
                 "andorinha_sim_top", ...
                 "environment", ...
@@ -45,6 +45,10 @@ classdef test_andorinha < matlab.unittest.TestCase
                 "landing_gear", ...
                 "rigid_body_6dof", ...
                 "sensors_suite", ...
+                "sensor_imu", ...
+                "sensor_mtf01p", ...
+                "sensor_baro", ...
+                "sensor_esc_telemetry", ...
                 "fsw_gnc", ...
                 "navigation", ...
                 "guidance", ...
@@ -147,10 +151,12 @@ classdef test_andorinha < matlab.unittest.TestCase
             testCase.verifyLessThan(max(d.tReal), 0.96 * P.thrustMax);
         end
 
-        function testStandalonePlantModulesCompile(testCase)
-            % Verifica que os submodelos da planta compilam isoladamente (bancada / drop test)
+        function testStandaloneModulesCompile(testCase)
+            % Verifica que os submodelos da planta e sensores compilam isoladamente
             init_andorinha();
-            standaloneMdls = ["environment", "actuators_propulsion", "landing_gear", "vehicle_plant"];
+            standaloneMdls = [ ...
+                "environment", "actuators_propulsion", "landing_gear", "vehicle_plant", ...
+                "sensor_imu", "sensor_mtf01p", "sensor_baro", "sensor_esc_telemetry", "sensors_suite"];
             for k = 1:numel(standaloneMdls)
                 mdl = char(standaloneMdls(k));
                 load_system(mdl);
@@ -158,6 +164,30 @@ classdef test_andorinha < matlab.unittest.TestCase
                 feval(mdl, [], [], [], "term");
                 testCase.verifyTrue(true);
             end
+        end
+
+        function testAirDensityAndRollVaneDrag(testCase)
+            % Verifica que a escala rho/rho_0 e a perda de thrust nas aletas de roll
+            % produzem o comportamento fisico esperado em hover (T_cmd > T_real com rho < rho_0)
+            [P, S, FSW, E, SimCfg] = init_andorinha();
+            SimCfg.stopTime = 8.0;
+            E.gustVecNed    = [0; 0; 0];
+            E.windTurbStd   = [0; 0; 0];
+            E.airDensity    = 1.10; % ~10% abaixo de rho_0 = 1.225 kg/m^3
+
+            refInput = build_flight_reference(SimCfg, P, FSW, "hover");
+            [~, d] = run_sim(P, S, FSW, E, SimCfg, refInput, false);
+
+            idxHover = d.t >= 6.5;
+            meanTreal = mean(d.tReal(idxHover));
+            meanTcmd  = mean(d.tCmd(idxHover));
+            meanDr    = mean(abs(deg2rad(d.deltasDeg(3, idxHover))));
+            expectedRatio = (E.airDensity / P.airDensityRef) * ...
+                (1 - P.rollVaneDrag0 - P.rollVaneDrag2 * sin(meanDr)^2);
+
+            testCase.verifyTrue(d.allFinite);
+            testCase.verifyLessThan(max(abs(d.altAgl(idxHover) - d.hAglRef(idxHover))), 0.10);
+            testCase.verifyEqual(meanTreal / meanTcmd, expectedRatio, "RelTol", 0.02);
         end
     end
 end

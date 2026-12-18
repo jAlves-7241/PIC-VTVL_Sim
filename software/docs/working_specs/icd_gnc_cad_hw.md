@@ -42,6 +42,8 @@ Para evitar singularidades (*gimbal lock*) no voo vertical e manter compatibilid
 | `edfTau` | Constante de tempo do conjunto EDF + ESC | `0.10 s` | Estimativa típica 70mm | **Medir na Bancada 1** (resposta ao degrau) |
 | `edfTorqueCoeff` ($k_Q$) | Contra-torque residual líquido da EDF / empuxo | `0.0018 N·m/N` | Estimativa (com estator) | **Medir na Bancada 1** (crítico para dimensionar aletas!) |
 | `rollVaneCoeff` ($k_{\text{vane}}$) | Eficácia de binário das 2 aletas / (empuxo·rad) | `0.012 N·m/(N·rad)` | Estimativa aerodinâmica | **Medir na Bancada 1 / 2** (garantir margem $\ge 2\times k_Q$) |
+| `rollVaneDrag0` / `rollVaneDrag2` | Perda de impulsão das aletas ($k_{D0} + k_{D2}\sin^2\delta_r$) | `0.0` / `0.35` (`-`) | Estimativa aerodinâmica | **Medir na Bancada 1** (impulsão vs. $\delta_r$; evitar duplicar $\eta=0{,}85$) |
+| `airDensityRef` ($\rho_0$) | Massa volúmica de referência ISA para escala $\rho/\rho_0$ | `1.225 kg/m³` | Atmosfera padrão ISA | Registar temperatura/pressão local nos ensaios de bancada e voo |
 | `rotorInertia` / `rotorMaxOmega` | Inércia polar e RPM máx. do rotor EDF | `1.2e-5 kg·m²` / `3800 rad/s` | Estimativa 70mm 12-pás | Confirmar massa do rotor + eRPM DShot na bancada |
 | `servoWn` / `servoRateLimit` | Frequência natural e velocidade dos servos | `35 rad/s` / `600 deg/s` | Catálogo ES09MD @ 6V | Verificar sob carga com redução 4:1 |
 | `footRadius` / `legAnglesDeg` | Raio da base de apoio e ângulos das 3 pernas | `0.235 m` / `[30, 150, 270]°` | Modelo 3D | Confirmar no CAD final (setor livre a $90^\circ$ p/ MTF-01P) |

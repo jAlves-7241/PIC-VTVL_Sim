@@ -17,9 +17,10 @@ function S = params_sensors()
     S.lidarMaxTiltRad  = deg2rad(30.0);               % [rad]   meio-cone máximo válido p/ solo
 
     % --- Optical Flow MicoAir MTF-01P (100 Hz) ---
-    S.optflowNoiseStd  = 0.05;                        % [rad/s] ruído nas taxas de fluxo ótico
-    S.optflowMinHeight = 0.08;                        % [m]     altura mínima para leitura válida
-    S.optflowMaxHeight = 8.00;                        % [m]     altura máxima para leitura válida
+    S.optflowNoiseStd   = 0.05;                       % [rad/s] ruído nas taxas de fluxo ótico
+    S.optflowMinHeight  = 0.08;                       % [m]     altura mínima para leitura válida
+    S.optflowMaxHeight  = 8.00;                       % [m]     altura máxima para leitura válida
+    S.optflowMaxTiltRad = deg2rad(30.0);              % [rad]   meio-cone máximo válido p/ solo
 
     % --- Barómetro DPS310 (50 Hz) ---
     S.baroNoiseStd     = 0.15;                        % [m]     desvio padrão de altitude barométrica

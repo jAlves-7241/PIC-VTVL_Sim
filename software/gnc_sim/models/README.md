@@ -50,5 +50,5 @@ $$\mathbf{R}_{\text{3D}} = \begin{bmatrix} 0 & 0 & -1 \\ 0 & 1 & 0 \\ 1 & 0 & 0 
 
 - [`env/README.md`](./env/README.md) — `environment.slx` (Vento, Rajadas, Turbulência e Massa Volúmica do Ar $\to$ `EnvBus`).
 - [`plant/README.md`](./plant/README.md) — `vehicle_plant.slx` (`actuators_propulsion.slx`, `aerodynamics.slx`, `landing_gear.slx`, `rigid_body_6dof.slx` e biblioteca `plant_components_lib.slx`).
-- [`sensors/README.md`](./sensors/README.md) — `sensors_suite.slx` (IMU, LiDAR/Optical Flow MTF-01P, Barómetro, ESC).
+- [`sensors/README.md`](./sensors/README.md) — `sensors_suite.slx` (`sensor_imu.slx`, `sensor_mtf01p.slx`, `sensor_baro.slx`, `sensor_esc_telemetry.slx`).
 - [`fsw/README.md`](./fsw/README.md) — `fsw_gnc.slx`, `navigation.slx`, `guidance.slx`, `control.slx` e `mixer_tvc_roll.slx`.

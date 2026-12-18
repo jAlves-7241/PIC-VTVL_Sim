@@ -162,7 +162,7 @@ Para evitar ligações invertidas dos servos na bancada:
 | Frente GNC | Ficheiros sob Responsabilidade | Contrato de Interface |
 | :--- | :--- | :--- |
 | **Frente 1 — Planta & SysID** | `models/env/environment.slx`, `models/plant/*`, `data/params_vehicle.m` | Recebe `ActuatorCmdBus` + `EnvBus` $\to$ produz `PlantStateBus` |
-| **Frente 2 — Sensores & Navegação** | `models/sensors/sensors_suite.slx`, `models/fsw/navigation.slx`, `data/params_sensors.m` | Recebe `PlantStateBus` $\to$ `SensorBus` $\to$ `NavStateBus` |
+| **Frente 2 — Sensores & Navegação** | `models/sensors/*` (`sensors_suite`, `sensor_imu`, `sensor_mtf01p`, `sensor_baro`, `sensor_esc_telemetry`), `models/fsw/navigation.slx`, `data/params_sensors.m` | Recebe `PlantStateBus` $\to$ `SensorBus` $\to$ `NavStateBus` |
 | **Frente 3 — Controlo & Robustez** | `models/fsw/control.slx`, `models/fsw/mixer_tvc_roll.slx`, `tools/linearize_hover.m`, `scenarios/run_montecarlo.m` | Recebe `NavStateBus` + `GuidanceCmdBus` $\to$ `ActuatorCmdBus` |
 | **Frente 4 — Guidance & ArduPilot HAL** | `models/fsw/guidance.slx`, `flight_software/ardupilot/*`, `gcs/*` | Recebe `NavStateBus` + `MissionCmdBus` $\to$ `GuidanceCmdBus` |
 
@@ -223,16 +223,17 @@ Todos os 12 *Buses* são gerados por [`gnc_sim/data/define_buses.m`](./gnc_sim/d
 ### Subsistema A — Ambiente (`models/env/environment.slx`) e Planta Modular (`models/plant/vehicle_plant.slx`) — **[Implementado]**
 - **`environment.slx` (`EnvBus`):** Vento médio constante + rajada oblíqua suavizada (1.ª ordem) + turbulência estocástica temporizada (*Band-Limited White Noise*) + massa volúmica do ar $\rho$ (`E.airDensity`).
 - **`plant_components_lib.slx` (Biblioteca Reutilizável):** Blocos mascarados `Servo_2ndOrder` (instanciado $3\times$) e `Landing_Leg_Contact` (instanciado $3\times$), eliminando duplicação de física.
-- **`actuators_propulsion.slx` (`PropulsionBus`):** Bloqueio de segurança por `armed`, dinâmica EDF + bateria ($\tau = 0{,}10\text{ s}$, atraso ESC `5 ms`, $\omega_{\text{rotor}}(T)$, $\dot{\omega}_{\text{rotor}}$), 3 servos de 2.ª ordem (`Servo_2ndOrder`) com atraso `5 ms` e saturação interna de velocidade, e cinemática `TVC_e_Roll` (força 3D, $\mathbf{r}_{\text{TVC}}\times\mathbf{F}_{\text{TVC}}$, aletas de *roll*, contra-torque $k_Q T$ e reação inercial do rotor). Testável isoladamente contra a **Bancada 1/2**.
+- **`actuators_propulsion.slx` (`PropulsionBus`):** Bloqueio de segurança por `armed`, dinâmica EDF ($\tau = 0{,}10\text{ s}$, atraso ESC `5 ms`, escala por densidade do ar $\rho/\rho_0$, $\omega_{\text{rotor}}(T_{\text{ISA}})$, $\dot{\omega}_{\text{rotor}}$), 3 servos de 2.ª ordem (`Servo_2ndOrder`) com atraso `5 ms` e saturação interna de velocidade, e cinemática `TVC_e_Roll` (perda de impulsão das aletas de *roll* $T_{\text{net}} = T_{\text{gross}}(1 - k_{D0} - k_{D2}\sin^2\delta_r)$, força 3D, $\mathbf{r}_{\text{TVC}}\times\mathbf{F}_{\text{TVC}}$, binário das aletas, contra-torque $k_Q T_{\text{gross}}$ e reação inercial do rotor). Testável isoladamente contra a **Bancada 1/2**. *(Modelo dinâmico de bateria 6S LiPo com SoC e queda de tensão $V_{\text{bat}}$ documentado em [`models/plant/README.md`](./gnc_sim/models/plant/README.md) para implementação futura.)*
 - **`aerodynamics.slx` (`AeroLoadsBus`):** Arrasto linear + quadrático com $\rho$ dinâmico (`EnvBus.air_density`) + **momento aerodinâmico de tombamento por desvio do CP** (`P.cpOffsetZ = -0.05 m`) + amortecimento rotacional + momento giroscópico escalado por $\omega_{\text{rotor}}(T)$.
 - **`landing_gear.slx` (`GroundLoadsBus`):** Contacto independente das **3 pernas** (`P.footRadius = 0.235 m`, `P.legAnglesDeg = [30, 150, 270]°`) via 3 instâncias de `Landing_Leg_Contact`, somando $\mathbf{F}_{\text{ground}}$ e **momento restaurador/tombamento $\mathbf{M}_{\text{ground}}$**. Testável isoladamente em ensaios de queda.
 - **`rigid_body_6dof.slx` (`RigidBodyStateBus`) + `Plant_State_Packer` (`PlantStateBus`):** `rigid_body_6dof.slx` é **estritamente próprio** (integra `EOM6DOFBodyQuat` + gravidade com 0 *feedthrough* direto $\implies$ 0 *loops* algébricos), enquanto `Plant_State_Packer` em `vehicle_plant.slx` calcula `Ab_spec` e `omega_dot` no ramo direto e monta `PlantStateBus`.
 
-### Subsistema B — Conjunto de Sensores Multi-Taxa (`models/sensors/sensors_suite.slx`) — **[Geometria e Multi-Taxa Implementadas; Ruído/Vibração na Fase C]**
-- **IMU (400 Hz):** Amostra `Ab_spec` e `omega` (Fase C adicionará ruído branco, *bias* e harmónicos de vibração da EDF de 12 pás).
-- **LiDAR MTF-01P (100 Hz):** Calcula a distância inclinada real a partir de `P.mtfLeverArmBody` e $\cos\phi\cos\theta$, com flag `lidar_valid` pelo cone máximo de inclinação.
-- **Optical Flow MTF-01P (100 Hz):** Modela o fluxo ótico acoplado às taxas do giroscópio ($\frac{v_{bx}}{h} - \omega_y$, $\frac{v_{by}}{h} + \omega_x$) e qualidade.
-- **Barómetro DPS310 (50 Hz)** e **Telemetria ESC eRPM/$V_{\text{bat}}$ (100 Hz):** Mantêm retenção ZOH nas respetivas frequências reais, sendo transportados de forma uniforme a 400 Hz no `SensorBus`.
+### Subsistema B — Conjunto Modular de Sensores Multi-Taxa (`models/sensors/`) — **[Modularizado em 4 Modelos + Geometria/Multi-Taxa Implementadas; Ruído/Bias/Scale Factor/Vibração na Fase C]**
+- **`sensors_suite.slx` (Contentor):** Espelha `vehicle_plant.slx` e `fsw_gnc.slx`, ligando `PlantStateBus` aos 4 modelos independentes abaixo e aplicando `Rate Transition` para 400 Hz no `SensorBus`.
+- **`sensor_imu.slx` (400 Hz):** Amostra `Ab_spec` (já com braço de posição `P.imuLeverArmBody`: $\dot{\boldsymbol{\omega}}\times\mathbf{r}_{\text{IMU}} + \boldsymbol{\omega}\times(\boldsymbol{\omega}\times\mathbf{r}_{\text{IMU}})$) e `omega`; recebe `rotor_omega` pronto para vibração harmónica da EDF na Fase C.
+- **`sensor_mtf01p.slx` (100 Hz):** Agrupa fisicamente o módulo MTF-01P com **2 subsistemas internos totalmente independentes** (`LiDAR_MTF01P` com parâmetros `S.lidar*` e `OptFlow_MTF01P` com parâmetros `S.optflow*`, *lever arm* de velocidade $\mathbf{v}_b + \boldsymbol{\omega}\times\mathbf{r}_{\text{mtf}}$ e qualidade dinâmica `uint8`).
+- **`sensor_baro.slx` (50 Hz):** Altitude relativa ao solo do DPS310 com suporte ao termo opcional de efeito de solo (`S.baroGroundEffect`).
+- **`sensor_esc_telemetry.slx` (100 Hz):** Telemetria DShot600/AM32 (`esc_erpm` e `vbat_meas`).
 
 ### Subsistema C — Navegação e Estimação (`models/fsw/navigation.slx`) — **[Variant Shell + Ground Truth Implementados; Estimadores na Fase C]**
 - **Variante 0 (`NAV_MODE == 0`, `Ideal_GroundTruth`) [Implementado]:** Passa o estado verdadeiro amostrado para `NavStateBus`.
@@ -300,7 +301,12 @@ software/
 │   │   │   ├── landing_gear.slx      # 3 pernas via lib (GroundLoadsBus)
 │   │   │   ├── rigid_body_6dof.slx   # EOM 6-DoF estritamente próprio (RigidBodyStateBus)
 │   │   │   └── plant_components_lib.slx # Biblioteca reutilizável (Servo_2ndOrder, Landing_Leg_Contact)
-│   │   ├── sensors/sensors_suite.slx # Sensores multi-taxa
+│   │   ├── sensors/                  # Sensores multi-taxa modulares
+│   │   │   ├── sensors_suite.slx     # Contentor multi-taxa (PlantStateBus -> SensorBus)
+│   │   │   ├── sensor_imu.slx        # IMU 400 Hz (lever arm + reserva vibração EDF)
+│   │   │   ├── sensor_mtf01p.slx     # MTF-01P 100 Hz (LiDAR e Optical Flow independentes)
+│   │   │   ├── sensor_baro.slx       # Barómetro DPS310 50 Hz (+ efeito de solo)
+│   │   │   └── sensor_esc_telemetry.slx # Telemetria ESC eRPM/Vbat 100 Hz
 │   │   └── fsw/                      # Fronteira discreta do Software de Bordo
 │   │       ├── fsw_gnc.slx
 │   │       ├── navigation.slx        # Variant: GroundTruth | Mahony+KF
@@ -315,7 +321,7 @@ software/
 │   │   ├── make_ref_input.m          # Empacotador de Dataset MissionCmdBus
 │   │   └── style_dashboard.m         # Estilização Claro/Escuro dos gráficos
 │   ├── tests/
-│   │   └── test_andorinha.m          # Suíte automatizada (conectividade 13 modelos, KPIs, robustez, standalone)
+│   │   └── test_andorinha.m          # Suíte automatizada (conectividade 17 modelos, KPIs, robustez, standalone, física)
 │   └── work/                         # Cache/Codegen do Simulink (ignorado no Git)
 └── flight_software/                  # Reservado para ArduPilot (.param, Lua) e bancadas (Fase E)
 ```
@@ -339,7 +345,8 @@ Legenda: `[x]` Concluído | `[~]` Em curso / Parcial | `[ ]` Por fazer
 - [x] Construir fronteira discreta `fsw_gnc.slx` com `navigation.slx` (*Variant* `Ideal_GroundTruth`), `guidance.slx` (*Variant* `External_Ref`), `control.slx` (*Variant* `Cascaded_PID_Vel` com cascata Pos$\to$Vel, compensação $1/(\cos\phi\cos\theta)$, escalamento $m/T$, normalização de $\psi$ e *reset* de integradores) e `mixer_tvc_roll.slx` (inversão exata `asin` $1/T$).
 - [x] Montar `andorinha_sim_top.slx` com atraso explícito de 1 ciclo MCU (`FSW_Loop_Delay` = 2,5 ms) e `Viz_and_Logging` desacoplado.
 - [x] Atualizar `make_ref_input.m`, `build_flight_reference.m`, `run_sim.m`, `run_flight_test.m`, `AndorinhaGNC.prj` e suíte automatizada `tests/test_andorinha.m`.
-- [x] Verificar 0 linhas/portas desligadas em todos os 13 modelos `.slx`, compilação isolada da planta e equivalência numérica exata no ensaio completo de 4 fases 6-DoF.
+- [x] Modularizar `sensors_suite.slx` em 4 modelos independentes (`sensor_imu.slx`, `sensor_mtf01p.slx` com LiDAR/Optical Flow independentes, `sensor_baro.slx`, `sensor_esc_telemetry.slx`) e adicionar à planta a escala de densidade do ar ($\rho/\rho_0$) e a perda de impulsão nas aletas de *roll* ($1 - k_{D0} - k_{D2}\sin^2\delta_r$).
+- [x] Verificar 0 linhas/portas desligadas em todos os 17 modelos `.slx`, compilação isolada da planta/sensores e equivalência/fidelidade física no ensaio completo de 4 fases 6-DoF.
 - [x] Eliminar ficheiros legados obsoletos (`andorinha_6dof.slx`, `env_and_plant.slx`) após equivalência funcional confirmada.
 
 ### Fase C — Sensores Realistas e Estimadores de Estado (Fase 2 do Projeto)

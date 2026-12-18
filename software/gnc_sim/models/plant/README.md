@@ -35,23 +35,41 @@ Elimina duplicação de blocos de física através de 2 blocos mascarados (fonte
 
 ## Modelos Referenciados e Equações
 
-### 1. `actuators_propulsion.slx` (`ActuatorCmdBus` $\to$ `PropulsionBus`)
-- **Função:** Modela o conjunto eletromecânico (testável isoladamente contra ensaios da **Bancada 1 e 2**): bloqueio de segurança (`armed == false` $\implies$ comandos a zero), dinâmica da EDF + bateria, 3 servos via `plant_components_lib/Servo_2ndOrder` e cinemática `TVC_e_Roll`.
-- **Propulsão EDF:**
+### 1. `actuators_propulsion.slx` (`ActuatorCmdBus`, `EnvBus` $\to$ `PropulsionBus`)
+- **Função:** Modela o conjunto eletromecânico (testável isoladamente contra ensaios da **Bancada 1 e 2**): bloqueio de segurança (`armed == false` $\implies$ comandos a zero), dinâmica da EDF escalada pela massa volúmica do ar ($\rho/\rho_0$), 3 servos via `plant_components_lib/Servo_2ndOrder` e cinemática `TVC_e_Roll` com perda aerodinâmica de impulsão nas aletas internas de *roll*.
+- **Propulsão EDF e Escala de Densidade do Ar ($\rho / \rho_0$):**
 
-$$T_{\text{real}}(s) = \frac{1}{\tau_{\text{edf}} s + 1}\,\operatorname{sat}_{[0,\, T_{\max}]}\!\big(T_{\text{cmd}}(t - \Delta t_{\text{esc}})\big)$$
+$$T_{\text{ISA}}(s) = \frac{1}{\tau_{\text{edf}} s + 1}\,\operatorname{sat}_{[0,\, T_{\max}]}\!\big(T_{\text{cmd}}(t - \Delta t_{\text{esc}})\big)$$
 
-$$\omega_{\text{rotor}}(t) = \omega_{\max}\sqrt{\frac{\max(T_{\text{real}},\, 0)}{T_{\max}}}, \qquad \dot{\omega}_{\text{rotor}}(s) = \frac{s}{0{,}05\,s + 1}\,\omega_{\text{rotor}}(s)$$
+$$\omega_{\text{rotor}}(t) = \omega_{\max}\sqrt{\frac{\max(T_{\text{ISA}},\, 0)}{T_{\max}}}, \qquad \dot{\omega}_{\text{rotor}}(s) = \frac{s}{0{,}05\,s + 1}\,\omega_{\text{rotor}}(s)$$
+
+$$T_{\text{gross}}(t) = T_{\text{ISA}}(t) \cdot \operatorname{sat}_{[0{,}5,\, 1{,}5]}\!\left(\frac{\rho(t)}{\rho_0}\right), \qquad \rho_0 = P.\text{airDensityRef} = 1{,}225\text{ kg/m}^3$$
 
 - **Servos (`Servo_2ndOrder`):**
 
 $$\ddot{\delta}_{\text{int}} = \omega_n^2\big(\delta_{\text{lim}}(t - \Delta t_{\text{servo}}) - \delta_{\text{int}}\big) - 2\zeta\omega_n\dot{\delta}_{\text{int}}, \qquad |\dot{\delta}_{\text{int}}| \le \dot{\delta}_{\max}, \qquad \delta = \delta_{\text{int}} + \delta_{\text{bias}}$$
 
-- **Forças e Momentos TVC + Aletas (`TVC_e_Roll`):**
+- **Perda de Impulsão nas Aletas de *Roll* e Cinemática (`TVC_e_Roll`):**
+  As duas aletas internas acompanham o gimbal TVC e sofrem arrasto proporcional à pressão dinâmica do jato ($\propto T_{\text{gross}}$), reduzindo a impulsão líquida efetiva $T_{\text{net}}$ (exportada como `PropulsionBus.T_real`):
 
-$$\mathbf{F}_{\text{TVC}} = T \begin{bmatrix} \sin\delta_y\cos\delta_x \\ -\sin\delta_x \\ -\cos\delta_y\cos\delta_x \end{bmatrix}, \qquad \mathbf{r}_{\text{TVC}} = \begin{bmatrix} -x_{\text{CG,off}} \\ -y_{\text{CG,off}} \\ L_{\text{TVC}} \end{bmatrix}$$
+$$T_{\text{net}} = T_{\text{gross}} \cdot \operatorname{sat}_{[0,\, 1]}\!\Big(1 - k_{\text{vane},D0} - k_{\text{vane},D2}\sin^2(\delta_r)\Big)$$
 
-$$\mathbf{M}_{\text{TVC}} = \mathbf{r}_{\text{TVC}} \times \mathbf{F}_{\text{TVC}} + \begin{bmatrix} 0 \\ 0 \\ T(k_{\text{vane}}\delta_r - k_Q) - s_{\text{spin}} I_{\text{rotor}}\dot{\omega}_{\text{rotor}} \end{bmatrix}$$
+$$\mathbf{F}_{\text{TVC}} = T_{\text{net}} \begin{bmatrix} \sin\delta_y\cos\delta_x \\ -\sin\delta_x \\ -\cos\delta_y\cos\delta_x \end{bmatrix}, \qquad \mathbf{r}_{\text{TVC}} = \begin{bmatrix} -x_{\text{CG,off}} \\ -y_{\text{CG,off}} \\ L_{\text{TVC}} \end{bmatrix}$$
+
+$$\mathbf{M}_{\text{TVC}} = \mathbf{r}_{\text{TVC}} \times \mathbf{F}_{\text{TVC}} + \begin{bmatrix} 0 \\ 0 \\ T_{\text{gross}}(k_{\text{vane}}\delta_r - k_Q) - s_{\text{spin}} I_{\text{rotor}}\dot{\omega}_{\text{rotor}} \end{bmatrix}$$
+
+  *(Nota: $k_{\text{vane},D0} = P.\text{rollVaneDrag0} = 0$ por omissão para não duplicar o fator de instalação $0{,}85$ já embutido em `P.thrustMax`; $k_{\text{vane},D2} = P.\text{rollVaneDrag2} = 0{,}35$ gera ~0,8% de perda em *hover* de trim e ~4,1% em deflexão máxima $\pm 20^\circ$, a calibrar na Bancada 1.)*
+
+- **Modelo Futuro de Bateria 6S LiPo e Perda de Impulsão por Tensão *(Planeado — atualmente `vbat_real = P.vbatNom`)*:**
+  Para incluir futuramente a descarga e a queda de tensão em carga (*voltage sag*) em `Atuadores` sem criar *loops* algébricos (usando o estado contínuo $T_{\text{gross}}$ para calcular a corrente):
+  1. **Estado de carga (*SoC*) e corrente de descarga:**
+     $$\text{SoC}(t) = \operatorname{sat}_{[0,\, 1]}\!\left(\text{SoC}_0 - \frac{1}{3600\,C_{\text{Ah}}}\int_0^t I_{\text{bat}}(\tau)\,d\tau\right), \qquad I_{\text{bat}}(t) = I_{\text{avionics}} + I_{\max}\left(\frac{\max(T_{\text{gross}},\, 0)}{T_{\max}}\right)^{3/2}$$
+  2. **Modelo de Thévenin com dinâmica de polarização ($\tau_{\text{bat}} \approx 0{,}02\text{ s}$):**
+     $$V_{\text{bat}}(s) = \frac{1}{\tau_{\text{bat}} s + 1}\,\max\!\Big(V_{\min},\; V_{\text{OC}}(\text{SoC}) - R_{\text{int}}\,I_{\text{bat}}\Big)$$
+     onde $V_{\text{OC}}(\text{SoC})$ é uma *1-D Lookup Table* típica de LiPo 6S ($25{,}2\text{ V} \to 19{,}8\text{ V}$) e $R_{\text{int}} \approx 0{,}03\text{–}0{,}05\,\Omega$ (`P.vbatInternalR`).
+  3. **Escalamento da impulsão disponível e do ganho da EDF com $V_{\text{bat}}$:**
+     $$u_{\text{esc}} = \operatorname{sat}_{[0,\, 1]}\!\left(\frac{T_{\text{cmd}}(t - \Delta t_{\text{esc}})}{T_{\max}}\right), \qquad T_{\text{target}}(t) = u_{\text{esc}}\,T_{\max}\left(\frac{V_{\text{bat}}(t)}{V_{\text{nom}}}\right)^{p_v}$$
+     com $p_v \approx 2{,}0$ (calibrável entre $1{,}8$ e $2{,}0$ na Bancada 1), capturando simultaneamente a redução do teto $T_{\max}(V_{\text{bat}})$ e a variação do ganho vertical em malha aberta, além de exercitar o *failsafe* `FSW.Guid.vbatMinCrit = 19.8 V`.
 
 ### 2. `aerodynamics.slx` (`RigidBodyStateBus`, `EnvBus`, `PropulsionBus` $\to$ `AeroLoadsBus`)
 - **Função:** Calcula o arrasto linear + quadrático (usando $\rho = \text{env.air\_density}$), o **momento de tombamento devido ao Centro de Pressão (CP)**, o amortecimento rotacional e o **acoplamento giroscópico** da EDF.
