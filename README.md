@@ -1,4 +1,4 @@
-# Andorinha — PIC-VTVL
+# Andorinha - PIC-VTVL
 
 Repositório central do projeto Andorinha (veículo VTVL), integrando documentação, bibliografia, modelos CAD, esquemas de hardware e código-fonte.
 
