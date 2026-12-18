@@ -285,11 +285,13 @@ software/
 │   │   ├── andorinha_dict.sldd       # Data Dictionary (12 Buses, FlightMode e parâmetros)
 │   │   ├── FlightMode.m              # Enumeração de modos de voo
 │   │   ├── define_buses.m            # Gerador em código dos 12 Simulink.Bus
-│   │   ├── params_vehicle.m          # Planta física real (P) sincronizada com o ICD
+│   │   ├── params_vehicle.m          # Planta física real (P) com derivados automáticos
 │   │   ├── params_sensors.m          # Parâmetros de sensores (S)
 │   │   ├── params_fsw.m              # Parâmetros do software de bordo (FSW)
-│   │   ├── params_env.m              # Ambiente: vento, rajadas, turbulência e solo 3 pernas (E)
-│   │   └── init_andorinha.m          # Script único de inicialização
+│   │   ├── params_env.m              # Ambiente base calmo (ISA + solo 3 pernas, E)
+│   │   ├── params_sim.m              # Integrador, condições iniciais e variantes (SimCfg)
+│   │   ├── load_defaults.m           # Carregador puro em memória (sem efeitos laterais)
+│   │   └── init_andorinha.m          # Arranque do projeto e preparação p/ botão "Run"
 │   ├── models/
 │   │   ├── andorinha_sim_top.slx     # Harness principal (2000 Hz ode4 + Viz_and_Logging)
 │   │   ├── env/
@@ -314,14 +316,22 @@ software/
 │   │       ├── control.slx           # Variant: Cascaded_PID_Vel | LQI
 │   │       └── mixer_tvc_roll.slx    # Espelho 1-para-1 do ArduPilot FRAME_CLASS=15
 │   ├── scenarios/
-│   │   └── run_flight_test.m         # Ensaio unificado de 4 fases com KPIs e painel 2x2
+│   │   ├── scenario_flight_test.m    # Definição autocontida do ensaio de 4 fases (22.5 s)
+│   │   ├── scenario_hover.m          # Definição autocontida de hover calmo (+ degrau opcional)
+│   │   ├── run_scenario.m            # Executor unificado (simulação + KPIs + painel 2x2)
+│   │   └── run_flight_test.m         # Atalho rápido retrocompatível para run_scenario
 │   ├── tools/
+│   │   ├── setup_paths.m             # Fonte única de paths e pasta work/
 │   │   ├── run_sim.m                 # Executor modular via SimulationInput
-│   │   ├── build_flight_reference.m  # Gerador de trajetórias MissionCmdBus
-│   │   ├── make_ref_input.m          # Empacotador de Dataset MissionCmdBus
+│   │   ├── traj_smooth_step.m        # Primitiva de degrau suave (taxa + filtro 1.ª ordem)
+│   │   ├── traj_waypoints_xy.m       # Primitiva de trajetória horizontal suave por waypoints
+│   │   ├── make_mission_ref.m        # Construtor MissionCmdBus (AGL->NED, FF vel, arming)
+│   │   ├── make_ref_input.m          # Empacotador Dataset MissionCmdBus
+│   │   ├── compute_flight_kpis.m     # Cálculo e impressão unificada de KPIs
+│   │   ├── plot_flight_dashboard.m   # Painel gráfico 2x2 genérico
 │   │   └── style_dashboard.m         # Estilização Claro/Escuro dos gráficos
 │   ├── tests/
-│   │   └── test_andorinha.m          # Suíte automatizada (conectividade 17 modelos, KPIs, robustez, standalone, física)
+│   │   └── test_andorinha.m          # Suíte automatizada (6 testes reutilizando cenários/KPIs)
 │   └── work/                         # Cache/Codegen do Simulink (ignorado no Git)
 └── flight_software/                  # Reservado para ArduPilot (.param, Lua) e bancadas (Fase E)
 ```
@@ -344,7 +354,7 @@ Legenda: `[x]` Concluído | `[~]` Em curso / Parcial | `[ ]` Por fazer
 - [x] Construir `sensors_suite.slx` com estrutura multi-taxa ZOH (400 / 100 / 50 Hz) e geometria física real do LiDAR/Optical Flow MTF-01P.
 - [x] Construir fronteira discreta `fsw_gnc.slx` com `navigation.slx` (*Variant* `Ideal_GroundTruth`), `guidance.slx` (*Variant* `External_Ref`), `control.slx` (*Variant* `Cascaded_PID_Vel` com cascata Pos$\to$Vel, compensação $1/(\cos\phi\cos\theta)$, escalamento $m/T$, normalização de $\psi$ e *reset* de integradores) e `mixer_tvc_roll.slx` (inversão exata `asin` $1/T$).
 - [x] Montar `andorinha_sim_top.slx` com atraso explícito de 1 ciclo MCU (`FSW_Loop_Delay` = 2,5 ms) e `Viz_and_Logging` desacoplado.
-- [x] Atualizar `make_ref_input.m`, `build_flight_reference.m`, `run_sim.m`, `run_flight_test.m`, `AndorinhaGNC.prj` e suíte automatizada `tests/test_andorinha.m`.
+- [x] Organizar a camada MATLAB em `data/` (defaults calmos + `params_sim.m` + `load_defaults.m`), `scenarios/` (cenários autocontidos `scenario_flight_test.m` / `scenario_hover.m` + `run_scenario.m`), `tools/` (primitivas puras + `setup_paths.m`, `compute_flight_kpis.m`, `plot_flight_dashboard.m`) e `tests/` (`test_andorinha.m` com 6 testes sem duplicação).
 - [x] Modularizar `sensors_suite.slx` em 4 modelos independentes (`sensor_imu.slx`, `sensor_mtf01p.slx` com LiDAR/Optical Flow independentes, `sensor_baro.slx`, `sensor_esc_telemetry.slx`) e adicionar à planta a escala de densidade do ar ($\rho/\rho_0$) e a perda de impulsão nas aletas de *roll* ($1 - k_{D0} - k_{D2}\sin^2\delta_r$).
 - [x] Verificar 0 linhas/portas desligadas em todos os 17 modelos `.slx`, compilação isolada da planta/sensores e equivalência/fidelidade física no ensaio completo de 4 fases 6-DoF.
 - [x] Eliminar ficheiros legados obsoletos (`andorinha_6dof.slx`, `env_and_plant.slx`) após equivalência funcional confirmada.

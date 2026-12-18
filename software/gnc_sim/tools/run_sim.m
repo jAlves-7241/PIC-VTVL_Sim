@@ -1,35 +1,21 @@
-function [simOut, data] = run_sim(P, S, FSW, E, SimCfg, refInput, enable3D)
+function [simOut, data] = run_sim(cfg, refInput, options)
 %RUN_SIM Executa a simulação 6-DoF modular do Andorinha (andorinha_sim_top.slx).
-%   [simOut, data] = RUN_SIM(P, S, FSW, E, SimCfg, refInput, enable3D)
+%   [simOut, data] = RUN_SIM(cfg, refInput) executa com a estrutura modular cfg
+%   (campos P, S, FSW, E, SimCfg) e o Dataset MissionCmdBus refInput.
 %
 %   Todos os parâmetros são injetados em memória via Simulink.SimulationInput
-%   sem alterar os ficheiros em disco (seguro para varrimentos e Monte Carlo).
+%   sem alterar ficheiros em disco (seguro para varrimentos e Monte Carlo).
+%
+%   Opções Name=Value:
+%     Enable3D (logical) : ativa janela Animacao_3D_6DoF (omissão = true)
 
-    if nargin < 7 || isempty(enable3D)
-        enable3D = true;
+    arguments
+        cfg (1,1) struct
+        refInput (1,1) Simulink.SimulationData.Dataset
+        options.Enable3D (1,1) logical = true
     end
 
-    gncRoot = fileparts(fileparts(mfilename("fullpath")));
-    folders = [ ...
-        fullfile(gncRoot, "data"), ...
-        fullfile(gncRoot, "models"), ...
-        fullfile(gncRoot, "models", "env"), ...
-        fullfile(gncRoot, "models", "plant"), ...
-        fullfile(gncRoot, "models", "sensors"), ...
-        fullfile(gncRoot, "models", "fsw"), ...
-        fullfile(gncRoot, "scenarios"), ...
-        fullfile(gncRoot, "tools")];
-    for k = 1:numel(folders)
-        if isfolder(folders(k))
-            addpath(folders(k));
-        end
-    end
-
-    workDir = fullfile(gncRoot, "work");
-    if isfolder(workDir)
-        Simulink.fileGenControl("set", CacheFolder=workDir, CodeGenFolder=workDir);
-    end
-
+    setup_paths();
     modelName = "andorinha_sim_top";
 
     % Manter Base Workspace sem cópias em conflito com o Data Dictionary
@@ -38,34 +24,30 @@ function [simOut, data] = run_sim(P, S, FSW, E, SimCfg, refInput, enable3D)
 
     % Configurar SimulationInput (sobrepõe andorinha_dict.sldd apenas em memória)
     simIn = Simulink.SimulationInput(char(modelName));
-    simIn = setVariable(simIn, "P",         P);
-    simIn = setVariable(simIn, "S",         S);
-    simIn = setVariable(simIn, "FSW",       FSW);
-    simIn = setVariable(simIn, "E",         E);
-    simIn = setVariable(simIn, "SimCfg",    SimCfg);
-    simIn = setVariable(simIn, "NAV_MODE",  SimCfg.navMode);
-    simIn = setVariable(simIn, "GUID_MODE", SimCfg.guidMode);
-    simIn = setVariable(simIn, "CTRL_MODE", SimCfg.ctrlMode);
+    simIn = setVariable(simIn, "P",         cfg.P);
+    simIn = setVariable(simIn, "S",         cfg.S);
+    simIn = setVariable(simIn, "FSW",       cfg.FSW);
+    simIn = setVariable(simIn, "E",         cfg.E);
+    simIn = setVariable(simIn, "SimCfg",    cfg.SimCfg);
+    simIn = setVariable(simIn, "NAV_MODE",  cfg.SimCfg.navMode);
+    simIn = setVariable(simIn, "GUID_MODE", cfg.SimCfg.guidMode);
+    simIn = setVariable(simIn, "CTRL_MODE", cfg.SimCfg.ctrlMode);
     simIn = setExternalInput(simIn, refInput);
 
     load_system(modelName);
     animMatches = find_system(char(modelName), "SearchDepth", 2, "Name", "Animacao_3D_6DoF");
     if ~isempty(animMatches)
-        animBlock = animMatches{1};
-        if enable3D
-            simIn = setBlockParameter(simIn, animBlock, "u8", "on");
-        else
-            simIn = setBlockParameter(simIn, animBlock, "u8", "off");
+        animState = "off";
+        if options.Enable3D
+            animState = "on";
         end
+        simIn = setBlockParameter(simIn, animMatches{1}, "u8", char(animState));
     end
 
     simOut = sim(simIn);
 
-    % Extrair sinais estruturados das 4 Outports de Bus do modelo principal:
-    %   yout{1}: out_plant (PlantStateBus)
-    %   yout{2}: out_nav   (NavStateBus)
-    %   yout{3}: out_guid  (GuidanceCmdBus)
-    %   yout{4}: out_act   (ActuatorCmdBus)
+    % Extrair sinais estruturados das 4 Outports de Bus:
+    %   yout{1}: out_plant | yout{2}: out_nav | yout{3}: out_guid | yout{4}: out_act
     plant = simOut.yout{1}.Values;
     nav   = simOut.yout{2}.Values;
     guid  = simOut.yout{3}.Values;
@@ -88,32 +70,34 @@ function [simOut, data] = run_sim(P, S, FSW, E, SimCfg, refInput, enable3D)
     tCmd   = reshape(resample_ts(act.T_cmd, t), n, 1);
 
     altCg   = -Xe(3, :).';
-    altAgl  = altCg - P.yCG;
+    altAgl  = altCg - cfg.P.yCG;
     hCgRef  = -posRef(3, :).';
-    hAglRef = hCgRef - P.yCG;
+    hAglRef = hCgRef - cfg.P.yCG;
 
     allFinite = all(isfinite(Xe(:))) && all(isfinite(Ve(:))) && ...
                 all(isfinite(eulerDeg(:))) && all(isfinite(deltasDeg(:))) && ...
                 all(isfinite(tReal(:))) && all(isfinite(tCmd(:)));
 
-    data.t          = t;
-    data.Xe         = Xe;
-    data.Ve         = Ve;
-    data.altCg      = altCg;
-    data.altAgl     = altAgl;
-    data.hCgRef     = hCgRef;
-    data.hAglRef    = hAglRef;
-    data.xRef       = posRef(1, :).';
-    data.yRef       = posRef(2, :).';
-    data.psiRefDeg  = rad2deg(psiRef);
-    data.eulerDeg   = eulerDeg;
-    data.deltasDeg  = deltasDeg;
-    data.tReal      = tReal;
-    data.tCmd       = tCmd;
-    data.legForcesZ = legForcesZ;
-    data.windNed    = windNed;
-    data.nav        = nav;
-    data.allFinite  = allFinite;
+    data = struct( ...
+        "t",          t, ...
+        "Xe",         Xe, ...
+        "Ve",         Ve, ...
+        "altCg",      altCg, ...
+        "altAgl",     altAgl, ...
+        "hCgRef",     hCgRef, ...
+        "hAglRef",    hAglRef, ...
+        "xRef",       posRef(1, :).', ...
+        "yRef",       posRef(2, :).', ...
+        "psiRefDeg",  rad2deg(psiRef), ...
+        "eulerDeg",   eulerDeg, ...
+        "deltasDeg",  deltasDeg, ...
+        "tReal",      tReal, ...
+        "tCmd",       tCmd, ...
+        "legForcesZ", legForcesZ, ...
+        "windNed",    windNed, ...
+        "nav",        nav, ...
+        "allFinite",  allFinite ...
+    );
 end
 
 function M = to_rows(rawData, nSamples)

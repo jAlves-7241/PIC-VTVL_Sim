@@ -1,10 +1,12 @@
-function P = params_vehicle()
+function P = params_vehicle(overrides)
 %PARAMS_VEHICLE Parâmetros físicos reais do protótipo Andorinha VTVL.
+%   P = PARAMS_VEHICLE() devolve os parâmetros físicos nominais da planta.
+%   P = PARAMS_VEHICLE(overrides) aplica campos de uma struct opcional (ex.:
+%   struct("mass", 1.30, "yCG", 0.401)) e recalcula automaticamente todas as
+%   grandezas derivadas (weight, leverTVC, footPosBody).
+%
 %   Esta estrutura representa a planta física REAL na simulação (separada de
 %   FSW.Nom para permitir ensaios honestos de robustez quando massa/CG variam).
-%
-%   Sincronizado com software/docs/working_specs/icd_gnc_cad_hw.md e
-%   software/README.md Secção 6.
 %
 %   Referenciais:
 %     NED   : +X Norte, +Y Este, +Z Baixo (z = 0 corresponde ao plano do solo)
@@ -13,11 +15,9 @@ function P = params_vehicle()
     % --- Gravidade e Propriedades de Massa ---
     P.g          = 9.80665;             % [m/s^2] gravidade padrão
     P.mass       = 1.20;                % [kg]    massa total à descolagem (teto 1.30 kg)
-    P.weight     = P.mass * P.g;        % [N]     peso nominal
     P.yCG        = 0.431;               % [m]     altura do CG acima do solo em repouso
     P.cgOffsetXY = [0.0; 0.0];          % [m]     excentricidade lateral do CG [x; y]
     P.yTVC       = 0.240;               % [m]     altura do pivô do gimbal TVC acima do solo
-    P.leverTVC   = P.yCG - P.yTVC;      % [m]     braço de momento L_TVC (~0.191 m)
 
     % Tensor de inércia no CG [kg*m^2] (atualizar diretamente a partir do CAD)
     Ixx = 0.072;
@@ -61,15 +61,25 @@ function P = params_vehicle()
     P.footRadius   = 0.235;             % [m]   raio horizontal dos pés face ao eixo central
     P.legAnglesDeg = [30; 150; 270];    % [deg] 3 pernas a 120 deg (setor de 90 deg livre p/ MTF-01P)
 
-    % Coordenadas pré-calculadas dos 3 pés no referencial do corpo [3x3] (coluna i = pé i)
-    ang = deg2rad(P.legAnglesDeg);
-    P.footPosBody = [ ...
-        P.footRadius * cos(ang(:).'); ...
-        P.footRadius * sin(ang(:).'); ...
-        repmat(P.yCG, 1, 3) ...
-    ];
-
     % --- Braços de Posição (Lever Arms) dos Sensores no Corpo (ICD) ---
     P.mtfLeverArmBody = [0.000; 0.082; 0.081]; % [m] posição do MicoAir MTF-01P relativa ao CG
     P.imuLeverArmBody = [0.000; 0.000; 0.000]; % [m] posição da IMU da FC relativa ao CG
+
+    % Aplicar eventuais sobreposições de parâmetros antes de calcular derivados
+    if nargin >= 1 && isstruct(overrides) && ~isempty(fieldnames(overrides))
+        flds = fieldnames(overrides);
+        for k = 1:numel(flds)
+            P.(flds{k}) = overrides.(flds{k});
+        end
+    end
+
+    % --- Grandezas Derivadas (sempre coerentes com mass, yCG, yTVC, footRadius) ---
+    P.weight   = P.mass * P.g;
+    P.leverTVC = P.yCG - P.yTVC;
+    ang = deg2rad(P.legAnglesDeg(:).');
+    P.footPosBody = [ ...
+        P.footRadius * cos(ang); ...
+        P.footRadius * sin(ang); ...
+        repmat(P.yCG, 1, numel(ang)) ...
+    ];
 end

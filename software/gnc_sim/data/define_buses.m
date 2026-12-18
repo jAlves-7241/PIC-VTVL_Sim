@@ -206,7 +206,7 @@ function define_buses(dictPath)
 end
 
 % =========================================================================
-% Funções auxiliares simples
+% Funções auxiliares
 % =========================================================================
 function busObj = make_bus(elemCell)
     busObj = Simulink.Bus;

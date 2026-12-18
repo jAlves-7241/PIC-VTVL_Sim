@@ -1,13 +1,14 @@
 # Testes Automatizados (`gnc_sim/tests/`)
 
-Esta pasta contém a suíte de testes automatizados (`matlab.unittest`) para a arquitetura modular (`andorinha_sim_top.slx`):
+Esta pasta contém a suíte de verificação automatizada (`matlab.unittest`) sobre a arquitetura modular (`andorinha_sim_top.slx`), reutilizando diretamente `scenarios/` e `tools/compute_flight_kpis.m` sem duplicar configuração nem lógica de KPIs:
 
 - [`test_andorinha.m`](./test_andorinha.m):
   1. **`testAllModelsConnectivity`** — Verifica **0 linhas desligadas** e **0 portas desligadas** em todos os 17 modelos `.slx` do projeto (incluindo variantes ativas e inativas).
-  2. **`testUnifiedMissionNominal`** — Executa o ensaio completo de 4 fases (`WindSeed = 42`) e valida equilíbrio na rampa (3 pernas), hover, recuperação pós-rajada, seguimento zigzag limpo/turbulento e limites físicos de atitude/atuadores.
-  3. **`testPerturbedPlantRobustness`** — Valida robustez real com planta `P` perturbada ($m = 1{,}30\text{ kg}$, CG $-30\text{ mm}$, excentricidade lateral) face ao modelo nominal `FSW.Nom` fixo.
-  4. **`testStandaloneModulesCompile`** — Confirma que os módulos da planta (`environment`, `actuators_propulsion`, `landing_gear`, `vehicle_plant`) e os sensores modulares (`sensor_imu`, `sensor_mtf01p`, `sensor_baro`, `sensor_esc_telemetry`, `sensors_suite`) compilam isoladamente para ensaios de bancada e queda.
-  5. **`testAirDensityAndRollVaneDrag`** — Valida fisicamente a escala de impulsão por densidade do ar ($\rho/\rho_0$) e a perda de impulsão induzida pelas aletas de *roll* ($1 - k_{D0} - k_{D2}\sin^2\delta_r$).
+  2. **`testStandaloneModulesCompile`** — Confirma que os 9 submodelos de planta e sensores compilam isoladamente.
+  3. **`testFlightTestNominal`** — Executa `run_scenario("flight_test", WindSeed=42)` silenciosamente e valida todos os KPIs físicos e de seguimento.
+  4. **`testPerturbedPlantRobustness`** — Valida robustez real com `VehicleOverrides` ($m = 1{,}30\text{ kg}$, CG $-30\text{ mm}$, excentricidade XY) confirmando que `FSW.Nom` permanece fixo no modelo nominal.
+  5. **`testAirDensityAndRollVaneDrag`** — Executa `scenario_hover` calmo com $\rho = 1{,}10\text{ kg/m}^3$ e verifica a razão física $T_{\text{real}}/T_{\text{cmd}} = (\rho/\rho_0)(1 - k_{D0} - k_{D2}\sin^2\delta_r)$.
+  6. **`testHoverLateralStepAndHeading`** — Verifica seguimento calmo de degrau lateral `(X, Y)` combinado com rotação axial $\psi = 90^\circ$.
 
 ### Execução
 ```matlab
