@@ -1,6 +1,6 @@
 # ICD — Contrato de Interface GNC <-> Hardware / CAD (Andorinha VTVL)
 
-Este documento define a **interface técnica oficial** entre a sub-equipa de **Controlo/GNC** e a sub-equipa de **Hardware/CAD**. Todos os valores abaixo estão centralizados em [`gnc_sim/data/init_andorinha.m`](../gnc_sim/data/init_andorinha.m).
+Este documento define a **interface técnica oficial** entre a sub-equipa de **Controlo/GNC** e a sub-equipa de **Hardware/CAD**. Todos os valores abaixo estão centralizados em [`gnc_sim/data/params_vehicle.m`](../../gnc_sim/data/params_vehicle.m) (carregado por `init_andorinha.m`).
 
 Sempre que o CAD ou os ensaios em bancada atualizarem algum parâmetro, basta atualizar a tabela abaixo e o ficheiro `init_andorinha.m` — **todo o simulador 6-DoF e os controladores adaptam-se automaticamente**.
 
@@ -19,8 +19,8 @@ Para evitar singularidades (*gimbal lock*) no voo vertical e manter compatibilid
 
 | Eixo do Corpo | Ângulo / Taxa | Atuador Responsável | Convenção Positiva |
 | :--- | :--- | :--- | :--- |
-| **$X_b$** (transversal 1) | $\phi,\; \omega_x$ | Gimbal TVC — Servo 1 ($\delta_x$) | $\delta_x > 0 \implies M_x > 0$ (inclina bocal para $-Y_b$, acelera $+Y_n$) |
-| **$Y_b$** (transversal 2) | $\theta,\; \omega_y$ | Gimbal TVC — Servo 2 ($\delta_y$) | $\delta_y > 0 \implies M_y > 0$ (inclina bocal para $+X_b$, acelera $-X_n$) |
+| **$X_b$** (transversal 1) | $\phi,\; \omega_x$ | Gimbal TVC — Servo 1 ($\delta_x$) | $\delta_x > 0 \implies$ bocal aponta para $+Y_b$ (força de reação $F_y < 0$ em $-Y_b$) $\implies M_x > 0$, inclina nariz $+Y_b$ e acelera $+Y_n$ |
+| **$Y_b$** (transversal 2) | $\theta,\; \omega_y$ | Gimbal TVC — Servo 2 ($\delta_y$) | $\delta_y > 0 \implies$ bocal aponta para $-X_b$ (força de reação $F_x > 0$ em $+X_b$) $\implies M_y > 0$, inclina nariz $-X_b$ e acelera $-X_n$ |
 | **$Z_b$** (longitudinal) | $\psi,\; \omega_z$ (*Roll Axial*) | 2 Aletas Internas ($\delta_r$) | $\delta_r > 0 \implies M_z > 0$ (contraria contra-torque da EDF) |
 
 > **Nota para a equipa de Hardware:** No ArduPilot (convenção multicóptero Z-down), o nosso *Roll Axial* do foguete ($\psi$ em torno de $Z_b$) corresponde ao eixo **Yaw** da controladora de voo!
@@ -52,5 +52,5 @@ Para evitar singularidades (*gimbal lock*) no voo vertical e manter compatibilid
 ## 3. Fluxo de Atualização
 
 1. **Equipa CAD/HW** atualiza a tabela acima (ou envia valores de massa/inércia/bancada).
-2. **Equipa GNC** atualiza `gnc_sim/data/init_andorinha.m` e corre `gnc_sim/tests/test_andorinha.m` + `gnc_sim/scenarios/run_hover_test.m`.
+2. **Equipa GNC** atualiza `gnc_sim/data/params_vehicle.m` e corre `gnc_sim/scenarios/run_flight_test.m`.
 3. Se algum limite for violado (ex.: saturação do TVC ou margem insuficiente nas aletas de *roll*), a equipa GNC devolve imediatamente o requisito numérico à equipa CAD/HW.
